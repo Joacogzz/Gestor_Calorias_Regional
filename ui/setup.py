@@ -1,54 +1,19 @@
 import flet as ft
-if not hasattr(ft, "ImageFit") and hasattr(ft, "BoxFit"):
-    ft.ImageFit = ft.BoxFit
 import database as db
+import analytics
 from ui import theme
 
-ACTIVITY_FACTORS = {
-    "Sedentario (Poco o nada)": 1.2,
-    "Ligero (1 a 3 días/sem)": 1.375,
-    "Moderado (3 a 5 días/sem)": 1.55,
-    "Intenso (6 a 7 días/sem)": 1.725,
-    "Muy Intenso (Físico diario)": 1.9,
-    # Compatibilidad con registros previos:
-    "Sedentario: poco o nada de ejercicio al día": 1.2,
-    "Actividad ligera: ejercicio ligero o deporte 1-3 días a la semana": 1.375,
-    "Actividad moderada: ejercicio moderado o deporte 3-5 días a la semana": 1.55,
-    "Actividad intensa: ejercicio intenso o deporte 6-7 días a la semana": 1.725,
-    "Actividad muy intensa: ejercicio muy intenso o trabajo físico y ejercicio diario": 1.9,
-}
-
-WATER_ACTIVITY_ADDITIONS = {
-    "Sedentario (Poco o nada)": 0,
-    "Ligero (1 a 3 días/sem)": 350,
-    "Moderado (3 a 5 días/sem)": 500,
-    "Intenso (6 a 7 días/sem)": 750,
-    "Muy Intenso (Físico diario)": 1000,
-    # Compatibilidad con registros previos:
-    "Sedentario: poco o nada de ejercicio al día": 0,
-    "Actividad ligera: ejercicio ligero o deporte 1-3 días a la semana": 350,
-    "Actividad moderada: ejercicio moderado o deporte 3-5 días a la semana": 500,
-    "Actividad intensa: ejercicio intenso o deporte 6-7 días a la semana": 750,
-    "Actividad muy intensa: ejercicio muy intenso o trabajo físico y ejercicio diario": 1000,
-}
-
-def get_setup_view(page: ft.Page, on_finish):
+def get_setup_view(page: ft.Page, on_finish, on_cancel=None):
     name_input = ft.TextField(
         **theme.get_input_style("Tu Nombre o Alias", ft.Icons.PERSON_ROUNDED),
         expand=True
     )
     
     gender_dropdown = ft.Dropdown(
-        label="Sexo Biológico",
         options=[ft.dropdown.Option("Hombre"), ft.dropdown.Option("Mujer")],
         value="Hombre",
-        border_color=theme.SURFACE_BORDER,
-        focused_border_color=theme.PRIMARY,
-        color=theme.TEXT_PRIMARY,
-        border_radius=14,
-        filled=True,
-        fill_color=theme.SURFACE_VARIANT,
-        expand=True
+        expand=True,
+        **theme.get_dropdown_style("Sexo Biológico")
     )
     
     age_input = ft.TextField(
@@ -71,106 +36,36 @@ def get_setup_view(page: ft.Page, on_finish):
     )
 
     activity_dropdown = ft.Dropdown(
-        label="Nivel de Actividad Física",
-        options=[
-            ft.dropdown.Option("Sedentario (Poco o nada)"),
-            ft.dropdown.Option("Ligero (1 a 3 días/sem)"),
-            ft.dropdown.Option("Moderado (3 a 5 días/sem)"),
-            ft.dropdown.Option("Intenso (6 a 7 días/sem)"),
-            ft.dropdown.Option("Muy Intenso (Físico diario)"),
-        ],
-        value="Moderado (3 a 5 días/sem)",
-        border_color=theme.SURFACE_BORDER,
-        focused_border_color=theme.PRIMARY,
-        color=theme.TEXT_PRIMARY,
-        border_radius=14,
-        filled=True,
-        fill_color=theme.SURFACE_VARIANT,
+        options=[ft.dropdown.Option(opt) for opt in analytics.ACTIVITY_LEVEL_OPTIONS],
+        value=analytics.DEFAULT_ACTIVITY_LEVEL,
+        **theme.get_dropdown_style("Actividad diaria (sin entrenamiento)")
     )
     
     goal_dropdown = ft.Dropdown(
-        label="Objetivo Nutricional",
         options=[
-            ft.dropdown.Option("Mantenimiento"),
-            ft.dropdown.Option("Déficit (Perder Grasa)"),
-            ft.dropdown.Option("Superávit (Ganar Masa)")
+            ft.dropdown.Option("Mantener peso"),
+            ft.dropdown.Option("Perder grasa"),
+            ft.dropdown.Option("Ganar masa muscular")
         ],
-        value="Mantenimiento",
-        border_color=theme.SURFACE_BORDER,
-        focused_border_color=theme.PRIMARY,
-        color=theme.TEXT_PRIMARY,
-        border_radius=14,
-        filled=True,
-        fill_color=theme.SURFACE_VARIANT,
+        value="Mantener peso",
+        **theme.get_dropdown_style("Objetivo")
     )
     
-    # Selector Dinámico de Agresividad (por defecto 300 kcal)
+    # Campo numérico de diferencia calórica diaria (por defecto 300 kcal)
     modifier_input = ft.TextField(
-        **theme.get_input_style("Ajuste Calórico (kcal)", ft.Icons.TUNE_ROUNDED),
+        **theme.get_input_style("Calorías a restar por día (kcal)", ft.Icons.TUNE_ROUNDED),
         value="300",
         keyboard_type=ft.KeyboardType.NUMBER,
     )
 
-    current_preset = "300"
-
-    def set_aggressiveness_preset(val_str):
-        nonlocal current_preset
-        current_preset = val_str
-        modifier_input.value = val_str
-        update_preset_chips()
-        recalculate_preview()
-
-    chip_leve = ft.Container(
-        content=ft.Text("Leve (300 kcal)", size=11, weight=ft.FontWeight.W_600, color=theme.PRIMARY_LIGHT),
-        padding=ft.Padding(left=10, top=6, right=10, bottom=6),
-        border_radius=12,
-        bgcolor=theme.PRIMARY_BG,
-        border=ft.border.all(1, theme.PRIMARY),
-        on_click=lambda _: set_aggressiveness_preset("300"),
-        animate=theme.STANDARD_ANIMATION,
-    )
-    chip_mod = ft.Container(
-        content=ft.Text("Moderado (500 kcal)", size=11, weight=ft.FontWeight.W_600, color=theme.TEXT_PRIMARY),
-        padding=ft.Padding(left=10, top=6, right=10, bottom=6),
-        border_radius=12,
-        bgcolor=theme.SURFACE_VARIANT,
-        border=ft.border.all(1, theme.SURFACE_BORDER),
-        on_click=lambda _: set_aggressiveness_preset("500"),
-        animate=theme.STANDARD_ANIMATION,
-    )
-    chip_agr = ft.Container(
-        content=ft.Text("Agresivo (700 kcal)", size=11, weight=ft.FontWeight.W_600, color=theme.TEXT_PRIMARY),
-        padding=ft.Padding(left=10, top=6, right=10, bottom=6),
-        border_radius=12,
-        bgcolor=theme.SURFACE_VARIANT,
-        border=ft.border.all(1, theme.SURFACE_BORDER),
-        on_click=lambda _: set_aggressiveness_preset("700"),
-        animate=theme.STANDARD_ANIMATION,
-    )
-
-    def update_preset_chips():
-        for ch, v in [(chip_leve, "300"), (chip_mod, "500"), (chip_agr, "700")]:
-            if current_preset == v:
-                ch.bgcolor = theme.PRIMARY_BG
-                ch.border = ft.border.all(1, theme.PRIMARY)
-                ch.content.color = theme.PRIMARY_LIGHT
-            else:
-                ch.bgcolor = theme.SURFACE_VARIANT
-                ch.border = ft.border.all(1, theme.SURFACE_BORDER)
-                ch.content.color = theme.TEXT_PRIMARY
-
     aggressiveness_container = ft.Container(
-        content=ft.Column([
-            ft.Text("Ritmo de Ajuste Calórico", size=12, weight=ft.FontWeight.W_600, color=theme.TEXT_PRIMARY),
-            ft.Row([chip_leve, chip_mod, chip_agr], spacing=6, wrap=True),
-            modifier_input
-        ], spacing=8),
+        content=modifier_input,
         visible=False
     )
 
     # Vista previa en vivo del cálculo calórico y macros
     preview_cal = ft.Text("— kcal / día", size=17, weight=ft.FontWeight.W_800, color=theme.PRIMARY_LIGHT)
-    preview_tdee = ft.Text("TDEE: —", size=11, weight=ft.FontWeight.W_600, color=theme.TEXT_SECONDARY)
+    preview_tdee = ft.Text("Mantenimiento: —", size=11, weight=ft.FontWeight.W_600, color=theme.TEXT_SECONDARY)
     preview_macros = ft.Text("P: —  •  C: —  •  G: —", size=11, weight=ft.FontWeight.W_600, color=theme.TEXT_PRIMARY)
     preview_water = ft.Text("Agua: —", size=11, color=theme.COLOR_WATER_LIGHT)
 
@@ -179,7 +74,7 @@ def get_setup_view(page: ft.Page, on_finish):
             ft.Row([
                 ft.Row([
                     ft.Icon(ft.Icons.INSIGHTS_ROUNDED, size=15, color=theme.PRIMARY_LIGHT),
-                    ft.Text("Meta Diaria", size=12, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY)
+                    ft.Text("Meta Base", size=12, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY)
                 ], spacing=6),
                 ft.Container(
                     content=preview_tdee,
@@ -196,7 +91,12 @@ def get_setup_view(page: ft.Page, on_finish):
                     preview_water
                 ], spacing=4)
             ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            preview_macros
+            preview_macros,
+            ft.Text(
+                "Base sin entrenamiento. Luego sumarás tus sesiones en Tipos de Día.",
+                size=10,
+                color=theme.TEXT_MUTED,
+            ),
         ], spacing=6),
         bgcolor=theme.SURFACE_VARIANT,
         padding=12,
@@ -205,39 +105,52 @@ def get_setup_view(page: ft.Page, on_finish):
     )
 
     def calculate_plan():
-        w = float(weight_input.value.strip())
-        h = float(height_input.value.strip())
-        a = int(age_input.value.strip())
+        w = theme.parse_float(weight_input.value)
+        h = theme.parse_float(height_input.value)
+        a = theme.parse_int(age_input.value)
         g = gender_dropdown.value
         goal = goal_dropdown.value
         
         # Fórmula científica Mifflin-St Jeor
-        if g == "Hombre":
-            bmr = 10 * w + 6.25 * h - 5 * a + 5
-        else:
-            bmr = 10 * w + 6.25 * h - 5 * a - 161
-            
-        factor = ACTIVITY_FACTORS.get(activity_dropdown.value, 1.55)
-        tdee = bmr * factor
+        bmr = analytics.calculate_bmr(g, w, h, a)
+        factor = analytics.ACTIVITY_FACTORS.get(activity_dropdown.value, 2655.0 / 1906.25)
+        tdee = int(round(bmr * factor))
         
         try:
-            mod = int(modifier_input.value)
-        except:
+            mod = theme.parse_int(modifier_input.value)
+        except Exception:
             mod = 300
             
-        if goal == "Déficit (Perder Grasa)":
+        goal_low = str(goal or "").lower()
+        is_loss = "perder" in goal_low or "déficit" in goal_low or "deficit" in goal_low
+        is_gain = "ganar" in goal_low or "superávit" in goal_low or "superavit" in goal_low
+
+        if is_loss:
             target_cal = max(1000, int(tdee - mod))
-        elif goal == "Superávit (Ganar Masa)":
+        elif is_gain:
             target_cal = int(tdee + mod)
         else:
             target_cal = int(tdee)
             
-        target_prot = w * 2.0
-        target_fat = w * 0.8
-        carb_cals = target_cal - (target_prot * 4) - (target_fat * 9)
-        target_carbs = max(0, carb_cals / 4.0)
-        water_add = WATER_ACTIVITY_ADDITIONS.get(activity_dropdown.value, 500)
-        water_goal = int(w * 35 + water_add)
+        macros = analytics.calculate_profile_macros(
+            weight_kg=w,
+            target_calories=target_cal,
+            gender=g,
+            activity_level=activity_dropdown.value,
+            goal=goal,
+        )
+        target_prot = macros['protein']
+        target_fat = macros['fat']
+        target_carbs = macros['carbs']
+        water_goal = analytics.calculate_water_goal(
+            weight_kg=w,
+            gender=g,
+            height_cm=h,
+            age_years=a,
+            activity_level=activity_dropdown.value,
+            goal=goal,
+            calorie_modifier=mod if (is_loss or is_gain) else 0,
+        )
         
         return {
             'w': w, 'h': h, 'a': a, 'g': g, 'goal': goal,
@@ -247,37 +160,34 @@ def get_setup_view(page: ft.Page, on_finish):
         }
 
     def recalculate_preview(e=None):
-        nonlocal current_preset
         goal = goal_dropdown.value
-        if goal == "Mantenimiento":
+        goal_low = str(goal or "").lower()
+        is_loss = "perder" in goal_low or "déficit" in goal_low or "deficit" in goal_low
+        is_gain = "ganar" in goal_low or "superávit" in goal_low or "superavit" in goal_low
+
+        if not (is_loss or is_gain):
             aggressiveness_container.visible = False
         else:
             aggressiveness_container.visible = True
-            if not modifier_input.value or modifier_input.value == "0":
+            modifier_input.label = (
+                "Calorías a restar por día (kcal)" if is_loss else "Calorías a sumar por día (kcal)"
+            )
+            if (not e or e.control != modifier_input) and (not modifier_input.value or modifier_input.value == "0"):
                 modifier_input.value = "300"
-                current_preset = "300"
-                update_preset_chips()
-
-        if e and e.control == modifier_input:
-            if modifier_input.value in ["300", "500", "700"]:
-                current_preset = modifier_input.value
-            else:
-                current_preset = "CUSTOM"
-            update_preset_chips()
 
         has_data = bool(weight_input.value.strip() and height_input.value.strip() and age_input.value.strip())
         if not has_data:
             preview_cal.value = "— kcal / día"
-            preview_tdee.value = "TDEE: —"
+            preview_tdee.value = "Mantenimiento: —"
             preview_macros.value = "P: —  •  C: —  •  G: —"
             preview_water.value = "Agua: —"
         else:
             try:
                 plan = calculate_plan()
-                preview_cal.value = f"{plan['target_cal']} kcal / día"
-                preview_tdee.value = f"TDEE: {plan['tdee']} kcal"
-                preview_macros.value = f"P: {int(plan['target_prot'])}g  •  C: {int(plan['target_carbs'])}g  •  G: {int(plan['target_fat'])}g"
-                preview_water.value = f"Agua: {plan['water_goal']} ml"
+                preview_cal.value = f"{theme.fmt_int(plan['target_cal'])} kcal / día"
+                preview_tdee.value = f"Mantenimiento: {theme.fmt_int(plan['tdee'])} kcal"
+                preview_macros.value = f"P: {theme.fmt_int(plan['target_prot'])}g  •  C: {theme.fmt_int(plan['target_carbs'])}g  •  G: {theme.fmt_int(plan['target_fat'])}g"
+                preview_water.value = f"Agua: {theme.fmt_int(plan['water_goal'])} ml"
             except Exception:
                 pass
         page.update()
@@ -303,6 +213,17 @@ def get_setup_view(page: ft.Page, on_finish):
 
         try:
             plan = calculate_plan()
+            goal_low = str(plan['goal'] or "").lower()
+            is_adj = any(k in goal_low for k in ("perder", "déficit", "deficit", "ganar", "superávit", "superavit"))
+            mod_val = theme.parse_int(modifier_input.value) if is_adj else 0
+            if not (10 <= plan['a'] <= 120 and 25 <= plan['w'] <= 300 and 100 <= plan['h'] <= 250 and mod_val >= 0):
+                page.snack_bar = theme.create_snackbar(
+                    content=ft.Text("Ingresa valores válidos (edad 10-120, peso 25-300 kg, altura 100-250 cm).", color="white"),
+                    bgcolor=theme.DANGER_BG
+                )
+                page.snack_bar.open = True
+                page.update()
+                return
             db.save_profile(
                 name_input.value.strip() or "Usuario",
                 plan['g'],
@@ -341,8 +262,14 @@ def get_setup_view(page: ft.Page, on_finish):
         width=float('inf')
     )
 
-    form_card = ft.Container(
-        content=ft.Column([
+    cancel_btn = ft.TextButton(
+        "Cancelar",
+        icon=ft.Icons.ARROW_BACK_ROUNDED,
+        on_click=lambda e: on_cancel(),
+        style=ft.ButtonStyle(color=theme.TEXT_SECONDARY),
+    ) if on_cancel else None
+
+    card_controls = [
             ft.Container(
                 content=ft.Image(
                     src="icon.png",
@@ -355,7 +282,7 @@ def get_setup_view(page: ft.Page, on_finish):
             ),
             ft.Text("Crea tu Perfil", size=22, weight=ft.FontWeight.W_800, color=theme.TEXT_PRIMARY),
             ft.Text(
-                "Ingresa tus datos para calibrar tu TDEE y macronutrientes ideales con rigor metabólico.", 
+                "Ingresa tus datos para calcular tus calorías y nutrientes diarios.", 
                 color=theme.TEXT_SECONDARY, 
                 size=12, 
                 text_align=ft.TextAlign.CENTER
@@ -370,7 +297,12 @@ def get_setup_view(page: ft.Page, on_finish):
             preview_card,
             ft.Container(height=4),
             continue_btn,
-        ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=11),
+    ]
+    if cancel_btn is not None:
+        card_controls.append(cancel_btn)
+
+    form_card = ft.Container(
+        content=ft.Column(card_controls, horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=11),
         **theme.get_card_style(padding=20),
         width=float('inf')
     )

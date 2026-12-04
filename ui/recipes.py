@@ -32,8 +32,26 @@ def get_recipes_view(page: ft.Page):
         expand=True
     )
     results_list = ft.ListView(expand=True, spacing=6)
-    ingredients_list = ft.ListView(height=160, spacing=8)
-    my_recipes_list = ft.ListView(height=240, spacing=8)
+    results_list_container = theme.fade_scroll_vertical(
+        results_list, 
+        bg_color=theme.SURFACE_CARD, 
+        mask_height=28, 
+        height=210
+    )
+    ingredients_list = ft.ListView(expand=True, spacing=8)
+    ingredients_list_container = theme.fade_scroll_vertical(
+        ingredients_list, 
+        bg_color=theme.SURFACE_CARD, 
+        mask_height=24, 
+        height=160
+    )
+    my_recipes_list = ft.ListView(expand=True, spacing=8)
+    my_recipes_list_container = theme.fade_scroll_vertical(
+        my_recipes_list, 
+        bg_color=theme.SURFACE_CARD, 
+        mask_height=24, 
+        height=220
+    )
     
     # Estado de la receta en construcción
     current_ingredients = []
@@ -61,16 +79,16 @@ def get_recipes_view(page: ft.Page):
             total_fat += ing['food']['fat_per_100g'] * raw_factor
             
         try:
-            p = float(portions_input.value)
+            p = theme.parse_float(portions_input.value)
             if p <= 0: p = 1
-        except:
+        except Exception:
             p = 1
             
-        total_cal_val.value = f"{int(total_cal)} kcal"
-        total_macros_val.value = f"P: {int(total_prot)}g • C: {int(total_carb)}g • G: {int(total_fat)}g"
+        total_cal_val.value = f"{theme.fmt_int(total_cal)} kcal"
+        total_macros_val.value = f"P: {theme.fmt_int(total_prot)}g • C: {theme.fmt_int(total_carb)}g • G: {theme.fmt_int(total_fat)}g"
         
-        portion_cal_val.value = f"{int(total_cal / p)} kcal"
-        portion_macros_val.value = f"P: {int(total_prot / p)}g • C: {int(total_carb / p)}g • G: {int(total_fat / p)}g"
+        portion_cal_val.value = f"{theme.fmt_int(total_cal / p)} kcal"
+        portion_macros_val.value = f"P: {theme.fmt_int(total_prot / p)}g • C: {theme.fmt_int(total_carb / p)}g • G: {theme.fmt_int(total_fat / p)}g"
         page.update()
 
     portions_input.on_change = update_totals
@@ -119,57 +137,79 @@ def get_recipes_view(page: ft.Page):
     def render_ingredients():
         ingredients_list.controls.clear()
         if not current_ingredients:
-            ingredients_list.controls.append(
-                ft.Container(
-                    content=ft.Text("No has añadido ingredientes todavía.", color=theme.TEXT_MUTED, size=12),
-                    alignment=ft.Alignment(0, 0),
-                    padding=16
-                )
-            )
-        for i, ing in enumerate(current_ingredients):
-            food_name = ing['food']['name']
-            is_liquid = any(word in food_name.lower() for word in ['aceite', 'leche', 'yogur', 'salsa', 'jugo', 'agua', 'miel', 'crema'])
-            unit = "ml" if is_liquid else "g"
-            has_merma = ing.get('apply_cooking_factor', False)
-            raw_g = ing['amount_g']
-            cooked_g = raw_g * 0.75 if has_merma else raw_g
-            
-            c_factor = raw_g / 100.0
-            ing_cal = int(ing['food']['calories_per_100g'] * c_factor)
-            
-            # Badge de merma desahogado
-            merma_pill = theme.badge("Merma -25%", icon=ft.Icons.TUNE_ROUNDED, bg_color=theme.COLOR_FAT_BG, text_color=theme.COLOR_FAT_LIGHT, font_size=10) if has_merma else ft.Container()
-            
+            if hasattr(ingredients_list, "_fade_top_mask"):
+                ingredients_list._fade_top_mask.opacity = 0.0
+                ingredients_list._fade_bottom_mask.opacity = 0.0
+                if getattr(ingredients_list._fade_top_mask, "page", None):
+                    ingredients_list._fade_top_mask.update()
+                    ingredients_list._fade_bottom_mask.update()
             ingredients_list.controls.append(
                 ft.Container(
                     content=ft.Column([
-                        ft.Row([
-                            ft.Row([
-                                ft.Text(food_name, size=13, weight=ft.FontWeight.W_600, color=theme.TEXT_PRIMARY),
-                                merma_pill
-                            ], spacing=6, wrap=True, expand=True),
-                            ft.IconButton(
-                                ft.Icons.DELETE_OUTLINE_ROUNDED, 
-                                icon_color=theme.DANGER_LIGHT, 
-                                icon_size=18,
-                                tooltip="Quitar ingrediente",
-                                on_click=lambda ev, idx=i: remove_ingredient(idx)
-                            )
-                        ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-                        ft.Row([
-                            ft.Text(f"{raw_g:g}{unit} crudo", size=11, color=theme.TEXT_SECONDARY),
-                            ft.Text(f"→ {cooked_g:g}{unit} cocido" if has_merma else "", size=11, color=theme.COLOR_FAT_LIGHT if has_merma else theme.TEXT_MUTED),
-                            ft.Text("•", size=10, color=theme.TEXT_MUTED),
-                            ft.Text(f"{ing_cal} kcal", size=11, weight=ft.FontWeight.W_700, color=theme.PRIMARY_LIGHT),
-                        ], spacing=4)
-                    ], spacing=2),
-                    padding=ft.Padding(left=12, top=8, right=6, bottom=8),
-                    bgcolor=theme.SURFACE_VARIANT,
-                    border_radius=12,
-                    border=ft.border.all(1, theme.SURFACE_BORDER)
+                        ft.Icon(ft.Icons.SOUP_KITCHEN_ROUNDED, size=36, color=theme.TEXT_MUTED),
+                        ft.Text("No hay ingredientes agregados.", color=theme.TEXT_SECONDARY, size=13, weight=ft.FontWeight.W_600, text_align=ft.TextAlign.CENTER),
+                        ft.Text("Busca un alimento arriba y presiona (+) para sumarlo a la preparación.", color=theme.TEXT_MUTED, size=11, text_align=ft.TextAlign.CENTER),
+                    ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, alignment=ft.MainAxisAlignment.CENTER, spacing=4),
+                    padding=20,
+                    alignment=ft.Alignment(0, 0)
                 )
             )
+        else:
+            for i, ing in enumerate(current_ingredients):
+                food_name = ing['food']['name']
+                is_liquid = any(word in food_name.lower() for word in ['aceite', 'leche', 'yogur', 'salsa', 'jugo', 'agua', 'miel', 'crema'])
+                unit = "ml" if is_liquid else "g"
+                has_merma = ing.get('apply_cooking_factor', False)
+                raw_g = ing['amount_g']
+                cooked_g = raw_g * 0.75 if has_merma else raw_g
+                
+                c_factor = raw_g / 100.0
+                ing_cal = int(ing['food']['calories_per_100g'] * c_factor)
+                
+                # Badge de merma desahogado
+                merma_pill = theme.badge("Merma -25%", icon=ft.Icons.TUNE_ROUNDED, bg_color=theme.COLOR_FAT_BG, text_color=theme.COLOR_FAT_LIGHT, font_size=10) if has_merma else ft.Container()
+                
+                ingredients_list.controls.append(
+                    ft.Container(
+                        content=ft.Column([
+                            ft.Row([
+                                ft.Row([
+                                    ft.Text(food_name, size=13, weight=ft.FontWeight.W_600, color=theme.TEXT_PRIMARY),
+                                    merma_pill
+                                ], spacing=6, wrap=True, expand=True),
+                                ft.IconButton(
+                                    ft.Icons.DELETE_OUTLINE_ROUNDED, 
+                                    icon_color=theme.DANGER_LIGHT, 
+                                    icon_size=18,
+                                    tooltip="Quitar ingrediente",
+                                    on_click=lambda ev, idx=i: remove_ingredient(idx)
+                                )
+                            ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                            ft.Row([
+                                ft.Text(f"{theme.fmt_dec(raw_g, 1, strip_zeros=True)}{unit} crudo", size=11, color=theme.TEXT_SECONDARY),
+                                ft.Text(f"→ {theme.fmt_dec(cooked_g, 1, strip_zeros=True)}{unit} cocido" if has_merma else "", size=11, color=theme.COLOR_FAT_LIGHT if has_merma else theme.TEXT_MUTED),
+                                ft.Text("•", size=10, color=theme.TEXT_MUTED),
+                                ft.Text(f"{theme.fmt_int(ing_cal)} kcal", size=11, weight=ft.FontWeight.W_700, color=theme.PRIMARY_LIGHT),
+                            ], spacing=4)
+                        ], spacing=2),
+                        padding=ft.Padding(left=12, top=8, right=6, bottom=8),
+                        bgcolor=theme.SURFACE_VARIANT,
+                        border_radius=12,
+                        border=ft.border.all(1, theme.SURFACE_BORDER)
+                    )
+                )
+            ingredients_list.controls.append(ft.Container(height=16))
+            if hasattr(ingredients_list, "_fade_top_mask"):
+                ingredients_list._fade_top_mask.opacity = 0.0
+                ingredients_list._fade_bottom_mask.opacity = 1.0 if len(current_ingredients) > 2 else 0.0
+                if getattr(ingredients_list._fade_top_mask, "page", None):
+                    ingredients_list._fade_top_mask.update()
+                    ingredients_list._fade_bottom_mask.update()
         update_totals()
+        try:
+            page.update()
+        except Exception:
+            pass
 
     def remove_ingredient(idx):
         current_ingredients.pop(idx)
@@ -180,10 +220,15 @@ def get_recipes_view(page: ft.Page):
     # -------------------------------------------------------------
     def search_click(e=None):
         query = (search_input.value or "").strip()
-        results = db.search_foods(query=query, limit=100)
+        results = db.search_foods(query=query, limit=100, filter_type="INGREDIENTS")
         results_list.controls.clear()
         
         if not results:
+            if hasattr(results_list, "_fade_top_mask") and getattr(results_list._fade_top_mask, "page", None):
+                results_list._fade_top_mask.opacity = 0.0
+                results_list._fade_bottom_mask.opacity = 0.0
+                results_list._fade_top_mask.update()
+                results_list._fade_bottom_mask.update()
             results_list.controls.append(
                 ft.Container(
                     content=ft.Text("No se encontraron ingredientes.", color=theme.TEXT_MUTED, size=12),
@@ -204,7 +249,7 @@ def get_recipes_view(page: ft.Page):
                                 ft.Text(f['name'], size=13, weight=ft.FontWeight.W_600, color=theme.TEXT_PRIMARY),
                                 theme.regional_badge() if is_reg else ft.Container()
                             ], spacing=6, wrap=True),
-                            ft.Text(f"{f['calories_per_100g']} kcal / 100g", size=11, color=theme.TEXT_MUTED),
+                            ft.Text(f"{theme.fmt_dec(f['calories_per_100g'], 1, strip_zeros=True)} kcal / 100g", size=11, color=theme.TEXT_MUTED),
                         ], expand=True, spacing=1),
                         ft.IconButton(
                             ft.Icons.ADD_CIRCLE_OUTLINE_ROUNDED, 
@@ -222,6 +267,12 @@ def get_recipes_view(page: ft.Page):
                     animate=theme.STANDARD_ANIMATION,
                 )
             )
+        results_list.controls.append(ft.Container(height=16))
+        if hasattr(results_list, "_fade_top_mask") and getattr(results_list._fade_top_mask, "page", None):
+            results_list._fade_top_mask.opacity = 0.0
+            results_list._fade_bottom_mask.opacity = 1.0 if len(results) > 2 else 0.0
+            results_list._fade_top_mask.update()
+            results_list._fade_bottom_mask.update()
         page.update()
 
     search_input.on_submit = search_click
@@ -277,9 +328,18 @@ def get_recipes_view(page: ft.Page):
             animate=theme.STANDARD_ANIMATION,
         )
         
+        def close_dlg(ev=None):
+            if hasattr(page, "close"):
+                page.close(dlg)
+            else:
+                dlg.open = False
+                if dlg in page.overlay:
+                    page.overlay.remove(dlg)
+                page.update()
+
         def confirm_add(e=None):
             try:
-                g = float(amount_input.value)
+                g = theme.parse_float(amount_input.value)
                 if g <= 0:
                     amount_input.error_text = "Ingresa una cantidad mayor a 0"
                     amount_input.update()
@@ -289,7 +349,7 @@ def get_recipes_view(page: ft.Page):
                     'amount_g': g, 
                     'apply_cooking_factor': cooking_factor_cb.value
                 })
-                dlg.open = False
+                close_dlg()
                 render_ingredients()
                 search_input.value = ""
                 search_click(None)
@@ -308,15 +368,11 @@ def get_recipes_view(page: ft.Page):
                 amount_input.update()
 
         amount_input.on_submit = confirm_add
-
-        def close_dlg(ev=None):
-            dlg.open = False
-            page.update()
             
         dlg = ft.AlertDialog(
             title=ft.Row([
                 ft.Icon(ft.Icons.ADD_ROUNDED, color=theme.PRIMARY_LIGHT, size=20),
-                ft.Text(f"Añadir {f_data['name']}", size=15, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS)
+                ft.Text(f"Añadir {f_data['name']}", size=15, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY, expand=True, max_lines=2, overflow=ft.TextOverflow.ELLIPSIS)
             ], spacing=8),
             content=ft.Container(
                 content=ft.Column([
@@ -334,9 +390,13 @@ def get_recipes_view(page: ft.Page):
             actions_alignment=ft.MainAxisAlignment.END,
             bgcolor=theme.SURFACE_CARD
         )
-        page.overlay.append(dlg)
-        dlg.open = True
-        page.update()
+        if hasattr(page, "open"):
+            page.open(dlg)
+        else:
+            if dlg not in page.overlay:
+                page.overlay.append(dlg)
+            dlg.open = True
+            page.update()
 
     def save_recipe_click(e):
         name = (recipe_name_input.value or "").strip()
@@ -376,13 +436,11 @@ def get_recipes_view(page: ft.Page):
             total_carb += ing['food']['carbs_per_100g'] * factor
             total_fat += ing['food']['fat_per_100g'] * factor
             
-        try:
-            p = float(portions_input.value)
-            if p <= 0: p = 1.0
-        except:
+        p = theme.parse_float(portions_input.value, 1.0)
+        if p is None or p <= 0:
             p = 1.0
             
-        name_suffix = f" (1 de {int(p)} porciones)" if p > 1 else " (1 porción)"
+        name_suffix = f" (1 de {theme.fmt_dec(p, 1, strip_zeros=True)} porciones)" if p > 1 else " (1 porción)"
         full_recipe_name = f"{name}{name_suffix}"
         db.save_recipe(
             full_recipe_name, 
@@ -420,6 +478,11 @@ def get_recipes_view(page: ft.Page):
         my_recipes_list.controls.clear()
         recipes = db.get_recipes()
         if not recipes:
+            if hasattr(my_recipes_list, "_fade_top_mask") and getattr(my_recipes_list._fade_top_mask, "page", None):
+                my_recipes_list._fade_top_mask.opacity = 0.0
+                my_recipes_list._fade_bottom_mask.opacity = 0.0
+                my_recipes_list._fade_top_mask.update()
+                my_recipes_list._fade_bottom_mask.update()
             my_recipes_list.controls.append(
                 ft.Container(
                     content=ft.Column([
@@ -453,15 +516,15 @@ def get_recipes_view(page: ft.Page):
                         ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER),
                         ft.Row([
                             ft.Container(
-                                content=ft.Text(f"{int(r['calories_per_100g'])} kcal / porción", size=11, weight=ft.FontWeight.W_700, color=theme.PRIMARY_LIGHT),
+                                content=ft.Text(f"{theme.fmt_int(r['calories_per_100g'])} kcal / porción", size=11, weight=ft.FontWeight.W_700, color=theme.PRIMARY_LIGHT),
                                 bgcolor=theme.PRIMARY_BG,
                                 padding=ft.Padding(left=6, top=2, right=6, bottom=2),
                                 border_radius=6,
                             ),
                             ft.Text("•", size=10, color=theme.TEXT_MUTED),
-                            ft.Text(f"P: {int(r['protein_per_100g'])}g", size=11, color=theme.COLOR_PROTEIN_LIGHT, weight=ft.FontWeight.W_600),
-                            ft.Text(f"C: {int(r['carbs_per_100g'])}g", size=11, color=theme.COLOR_CARBS_LIGHT, weight=ft.FontWeight.W_600),
-                            ft.Text(f"G: {int(r['fat_per_100g'])}g", size=11, color=theme.COLOR_FAT_LIGHT, weight=ft.FontWeight.W_600),
+                            ft.Text(f"P: {theme.fmt_int(r['protein_per_100g'])}g", size=11, color=theme.COLOR_PROTEIN_LIGHT, weight=ft.FontWeight.W_600),
+                            ft.Text(f"C: {theme.fmt_int(r['carbs_per_100g'])}g", size=11, color=theme.COLOR_CARBS_LIGHT, weight=ft.FontWeight.W_600),
+                            ft.Text(f"G: {theme.fmt_int(r['fat_per_100g'])}g", size=11, color=theme.COLOR_FAT_LIGHT, weight=ft.FontWeight.W_600),
                         ], spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER)
                     ], spacing=4),
                     padding=ft.Padding(left=12, top=10, right=8, bottom=10),
@@ -471,6 +534,11 @@ def get_recipes_view(page: ft.Page):
                 )
             )
         my_recipes_list.controls.append(ft.Container(height=24))
+        if hasattr(my_recipes_list, "_fade_top_mask") and getattr(my_recipes_list._fade_top_mask, "page", None):
+            my_recipes_list._fade_top_mask.opacity = 0.0
+            my_recipes_list._fade_bottom_mask.opacity = 1.0 if len(recipes) > 2 else 0.0
+            my_recipes_list._fade_top_mask.update()
+            my_recipes_list._fade_bottom_mask.update()
         page.update()
         
     def delete_recipe_click(recipe_id):
@@ -481,6 +549,7 @@ def get_recipes_view(page: ft.Page):
         page.snack_bar.open = True
         page.update()
 
+    render_ingredients()
     render_my_recipes()
     search_input.on_change = search_click
     search_input.on_submit = search_click
@@ -518,9 +587,9 @@ def get_recipes_view(page: ft.Page):
                         style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=12))
                     )
                 ], spacing=6),
-                ft.Container(content=results_list, height=210),
+                results_list_container,
                 theme.subheader_text("Ingredientes Agregados"),
-                ft.Container(content=ingredients_list, height=160),
+                ingredients_list_container,
                 summary_two_columns,
                 ft.Row([
                     ft.ElevatedButton(
@@ -539,21 +608,33 @@ def get_recipes_view(page: ft.Page):
         ft.Container(
             content=ft.Column([
                 theme.subheader_text("Mis Recetas Creadas"),
-                ft.Container(content=my_recipes_list, height=220)
+                my_recipes_list_container
             ], spacing=8),
             **theme.get_card_style(padding=16)
-        )
+        ),
     ], expand=True, scroll=ft.ScrollMode.HIDDEN)
 
     # -------------------------------------------------------------
     # 5. PESTAÑA: MIS ALIMENTOS MANUALES (CRUD)
     # -------------------------------------------------------------
     custom_foods_list = ft.ListView(expand=True, spacing=8)
+    custom_foods_container = theme.fade_scroll_vertical(
+        custom_foods_list,
+        bg_color=theme.SURFACE_CARD,
+        mask_height=28,
+        height=None,
+        expand=True
+    )
 
     def render_custom_foods():
         custom_foods_list.controls.clear()
         foods = db.get_custom_foods()
         if not foods:
+            if hasattr(custom_foods_list, "_fade_top_mask") and getattr(custom_foods_list._fade_top_mask, "page", None):
+                custom_foods_list._fade_top_mask.opacity = 0.0
+                custom_foods_list._fade_bottom_mask.opacity = 0.0
+                custom_foods_list._fade_top_mask.update()
+                custom_foods_list._fade_bottom_mask.update()
             custom_foods_list.controls.append(
                 ft.Container(
                     content=ft.Column([
@@ -593,15 +674,15 @@ def get_recipes_view(page: ft.Page):
                         ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER),
                         ft.Row([
                             ft.Container(
-                                content=ft.Text(f"{f['calories_per_100g']} kcal", size=11, weight=ft.FontWeight.W_700, color=theme.PRIMARY_LIGHT),
+                                content=ft.Text(f"{theme.fmt_dec(f['calories_per_100g'], 1, strip_zeros=True)} kcal", size=11, weight=ft.FontWeight.W_700, color=theme.PRIMARY_LIGHT),
                                 bgcolor=theme.PRIMARY_BG,
                                 padding=ft.Padding(left=6, top=2, right=6, bottom=2),
                                 border_radius=6,
                             ),
                             ft.Text("•", size=10, color=theme.TEXT_MUTED),
-                            ft.Text(f"P: {int(f['protein_per_100g'])}g", size=11, color=theme.COLOR_PROTEIN_LIGHT, weight=ft.FontWeight.W_600),
-                            ft.Text(f"C: {int(f['carbs_per_100g'])}g", size=11, color=theme.COLOR_CARBS_LIGHT, weight=ft.FontWeight.W_600),
-                            ft.Text(f"G: {int(f['fat_per_100g'])}g", size=11, color=theme.COLOR_FAT_LIGHT, weight=ft.FontWeight.W_600),
+                            ft.Text(f"P: {theme.fmt_int(f['protein_per_100g'])}g", size=11, color=theme.COLOR_PROTEIN_LIGHT, weight=ft.FontWeight.W_600),
+                            ft.Text(f"C: {theme.fmt_int(f['carbs_per_100g'])}g", size=11, color=theme.COLOR_CARBS_LIGHT, weight=ft.FontWeight.W_600),
+                            ft.Text(f"G: {theme.fmt_int(f['fat_per_100g'])}g", size=11, color=theme.COLOR_FAT_LIGHT, weight=ft.FontWeight.W_600),
                         ], spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER)
                     ], spacing=4),
                     padding=ft.Padding(left=12, top=10, right=8, bottom=10),
@@ -611,6 +692,11 @@ def get_recipes_view(page: ft.Page):
                 )
             )
         custom_foods_list.controls.append(ft.Container(height=32))
+        if hasattr(custom_foods_list, "_fade_top_mask") and getattr(custom_foods_list._fade_top_mask, "page", None):
+            custom_foods_list._fade_top_mask.opacity = 0.0
+            custom_foods_list._fade_bottom_mask.opacity = 1.0 if len(foods) > 2 else 0.0
+            custom_foods_list._fade_top_mask.update()
+            custom_foods_list._fade_bottom_mask.update()
         page.update()
 
     def delete_food_click(food_id):
@@ -623,37 +709,54 @@ def get_recipes_view(page: ft.Page):
 
     def open_edit_food_dialog(f_data=None):
         name_input = ft.TextField(**theme.get_input_style("Nombre", ft.Icons.FASTFOOD_ROUNDED), value=f_data['name'] if f_data else "")
-        cal_input = ft.TextField(**theme.get_input_style("Kcal (por 100g)", ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED), keyboard_type=ft.KeyboardType.NUMBER, value=str(f_data['calories_per_100g']) if f_data else "")
-        prot_input = ft.TextField(**theme.get_input_style("Proteínas (g)", ft.Icons.FITNESS_CENTER_ROUNDED), keyboard_type=ft.KeyboardType.NUMBER, value=str(f_data['protein_per_100g']) if f_data else "")
-        carb_input = ft.TextField(**theme.get_input_style("Carbohidratos (g)", ft.Icons.GRAIN_ROUNDED), keyboard_type=ft.KeyboardType.NUMBER, value=str(f_data['carbs_per_100g']) if f_data else "")
-        fat_input = ft.TextField(**theme.get_input_style("Grasas (g)", ft.Icons.OPACITY_ROUNDED), keyboard_type=ft.KeyboardType.NUMBER, value=str(f_data['fat_per_100g']) if f_data else "")
+        cal_input = ft.TextField(**theme.get_input_style("Kcal (por 100g)", ft.Icons.LOCAL_FIRE_DEPARTMENT_ROUNDED), keyboard_type=ft.KeyboardType.NUMBER, value=theme.fmt_dec(f_data['calories_per_100g'], 1, strip_zeros=True) if f_data else "")
+        prot_input = ft.TextField(**theme.get_input_style("Proteínas (g)", ft.Icons.FITNESS_CENTER_ROUNDED), keyboard_type=ft.KeyboardType.NUMBER, value=theme.fmt_dec(f_data['protein_per_100g'], 1, strip_zeros=True) if f_data else "")
+        carb_input = ft.TextField(**theme.get_input_style("Carbohidratos (g)", ft.Icons.GRAIN_ROUNDED), keyboard_type=ft.KeyboardType.NUMBER, value=theme.fmt_dec(f_data['carbs_per_100g'], 1, strip_zeros=True) if f_data else "")
+        fat_input = ft.TextField(**theme.get_input_style("Grasas (g)", ft.Icons.OPACITY_ROUNDED), keyboard_type=ft.KeyboardType.NUMBER, value=theme.fmt_dec(f_data['fat_per_100g'], 1, strip_zeros=True) if f_data else "")
         
+        def close_dlg(ev=None):
+            if hasattr(page, "close"):
+                page.close(dlg)
+            else:
+                dlg.open = False
+                if dlg in page.overlay:
+                    page.overlay.remove(dlg)
+                page.update()
+
         def save_custom(ev):
+            food_name = (name_input.value or "").strip()
+            if not food_name:
+                name_input.error_text = "Ingresa un nombre para el alimento"
+                page.update()
+                return
+            name_input.error_text = None
             try:
+                cal_val = theme.parse_float(cal_input.value)
+                prot_val = theme.parse_float(prot_input.value)
+                carb_val = theme.parse_float(carb_input.value)
+                fat_val = theme.parse_float(fat_input.value)
+                if min(cal_val, prot_val, carb_val, fat_val) < 0:
+                    raise ValueError("Valores negativos")
                 if f_data:
-                    db.update_custom_food(f_data['id'], name_input.value, float(cal_input.value), float(prot_input.value), float(carb_input.value), float(fat_input.value))
+                    db.update_custom_food(f_data['id'], food_name, cal_val, prot_val, carb_val, fat_val)
                     msg = "Alimento actualizado con éxito."
                 else:
-                    db.add_custom_food(name_input.value, float(cal_input.value), float(prot_input.value), float(carb_input.value), float(fat_input.value))
+                    db.add_custom_food(food_name, cal_val, prot_val, carb_val, fat_val)
                     msg = "Alimento creado con éxito."
-                dlg.open = False
+                close_dlg()
                 render_custom_foods()
                 search_click(None)
                 page.snack_bar = theme.create_snackbar(ft.Text(msg), bgcolor=theme.SURFACE_CARD)
                 page.snack_bar.open = True
                 page.update()
             except ValueError:
-                cal_input.error_text = "Ingresa números válidos"
+                cal_input.error_text = "Ingresa números válidos (>= 0)"
                 page.update()
-
-        def close_dlg(ev=None):
-            dlg.open = False
-            page.update()
             
         dlg = ft.AlertDialog(
             title=ft.Row([
                 ft.Icon(ft.Icons.EDIT_NOTE_ROUNDED, color=theme.PRIMARY_LIGHT),
-                ft.Text("Editar Alimento" if f_data else "Crear Alimento", size=16, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY)
+                ft.Text("Editar Alimento" if f_data else "Crear Alimento", size=16, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY, expand=True)
             ], spacing=8),
             content=ft.Column([name_input, cal_input, prot_input, carb_input, fat_input], tight=True, spacing=10),
             actions=[
@@ -662,9 +765,13 @@ def get_recipes_view(page: ft.Page):
             ],
             bgcolor=theme.SURFACE_CARD,
         )
-        page.overlay.append(dlg)
-        dlg.open = True
-        page.update()
+        if hasattr(page, "open"):
+            page.open(dlg)
+        else:
+            if dlg not in page.overlay:
+                page.overlay.append(dlg)
+            dlg.open = True
+            page.update()
 
     foods_content = ft.Column([
         ft.ElevatedButton(
@@ -676,11 +783,11 @@ def get_recipes_view(page: ft.Page):
         ),
         ft.Container(height=6),
         ft.Container(
-            content=custom_foods_list,
+            content=custom_foods_container,
             **theme.get_card_style(padding=16),
             expand=True
-        )
-    ], expand=True, scroll=ft.ScrollMode.HIDDEN)
+        ),
+    ], expand=True)
 
     render_custom_foods()
 
@@ -743,8 +850,16 @@ def get_recipes_view(page: ft.Page):
         border=ft.border.all(1, theme.SURFACE_BORDER)
     )
 
-    return ft.Column([
+    view = ft.Column([
         tab_bar,
         ft.Container(height=4),
         content_container
     ], expand=True, spacing=4)
+
+    def refresh_catalog():
+        search_click(None)
+        render_my_recipes()
+        render_custom_foods()
+
+    view._refresh_catalog = refresh_catalog
+    return view

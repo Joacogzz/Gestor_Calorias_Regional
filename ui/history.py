@@ -72,10 +72,10 @@ def get_history_view(page: ft.Page, refresh_history):
 
     cal_line_chart = ft.LineChart(
         data_series=[
-            # Línea de referencia de la meta calórica (Línea punteada en ámbar)
+            # Línea de referencia de la meta calórica (Línea punteada en verde esmeralda)
             ft.LineChartData(
                 data_points=target_line_points,
-                color=theme.COLOR_CARBS,
+                color=theme.PRIMARY_LIGHT,
                 stroke_width=2,
                 dash_pattern=[4, 4],
                 curved=False,
@@ -120,10 +120,10 @@ def get_history_view(page: ft.Page, refresh_history):
                 ft.Row([
                     ft.Container(
                         content=ft.Row([
-                            ft.Container(width=10, height=2, bgcolor=theme.COLOR_CARBS),
-                            ft.Text(f"Meta: {target_cal} kcal", size=10, color=theme.COLOR_CARBS_LIGHT, weight=ft.FontWeight.W_600)
+                            ft.Container(width=10, height=2, bgcolor=theme.PRIMARY_LIGHT),
+                            ft.Text(f"Meta: {theme.fmt_int(target_cal)} kcal", size=10, color=theme.PRIMARY_LIGHT, weight=ft.FontWeight.W_600)
                         ], spacing=4),
-                        bgcolor=theme.COLOR_CARBS_BG,
+                        bgcolor=theme.PRIMARY_BG,
                         padding=ft.Padding(left=6, top=3, right=6, bottom=3),
                         border_radius=8
                     )
@@ -153,7 +153,7 @@ def get_history_view(page: ft.Page, refresh_history):
                         width=16,
                         color=theme.COLOR_WATER,
                         border_radius=ft.border_radius.vertical(top=6),
-                        tooltip=f"{int(d['water'])} / {water_target} ml",
+                        tooltip=f"{theme.fmt_int(d['water'])} / {theme.fmt_int(water_target)} ml",
                         bg_to_y=water_target,
                         bg_color=theme.SURFACE_VARIANT
                     )
@@ -187,7 +187,7 @@ def get_history_view(page: ft.Page, refresh_history):
                     ft.Text("Hidratación Diaria vs Objetivo", size=13, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY),
                 ], spacing=6),
                 ft.Container(
-                    content=ft.Text(f"Meta: {water_target} ml", size=10, color=theme.COLOR_WATER_LIGHT, weight=ft.FontWeight.W_600),
+                    content=ft.Text(f"Meta: {theme.fmt_int(water_target)} ml", size=10, color=theme.COLOR_WATER_LIGHT, weight=ft.FontWeight.W_600),
                     bgcolor=theme.COLOR_WATER_BG,
                     padding=ft.Padding(left=6, top=3, right=6, bottom=3),
                     border_radius=8
@@ -235,7 +235,7 @@ def get_history_view(page: ft.Page, refresh_history):
                 ),
                 ft.Column([
                     ft.Text("Calorías", size=10, color=theme.TEXT_SECONDARY),
-                    ft.Text(f"{total_cal} kcal", size=13, weight=ft.FontWeight.W_700, color=cal_color),
+                    ft.Text(f"{theme.fmt_int(total_cal)} kcal", size=13, weight=ft.FontWeight.W_700, color=cal_color),
                 ], spacing=1, expand=True),
             ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             bgcolor=theme.SURFACE_VARIANT,
@@ -255,7 +255,7 @@ def get_history_view(page: ft.Page, refresh_history):
                 ),
                 ft.Column([
                     ft.Text("Agua", size=10, color=theme.TEXT_SECONDARY),
-                    ft.Text(f"{date_water} ml", size=13, weight=ft.FontWeight.W_700, color=theme.COLOR_WATER_LIGHT),
+                    ft.Text(f"{theme.fmt_int(date_water)} ml", size=13, weight=ft.FontWeight.W_700, color=theme.COLOR_WATER_LIGHT),
                 ], spacing=1, expand=True),
             ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             bgcolor=theme.SURFACE_VARIANT,
@@ -268,7 +268,7 @@ def get_history_view(page: ft.Page, refresh_history):
         tier2_prot = ft.Container(
             content=ft.Column([
                 ft.Text("Proteína", size=10.5, color=theme.COLOR_PROTEIN_LIGHT, weight=ft.FontWeight.W_600),
-                ft.Text(f"{total_prot}g", size=12.5, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY),
+                ft.Text(f"{theme.fmt_int(total_prot)}g", size=12.5, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY),
             ], spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
             bgcolor=theme.COLOR_PROTEIN_BG,
             padding=ft.Padding(6, 6, 6, 6),
@@ -280,7 +280,7 @@ def get_history_view(page: ft.Page, refresh_history):
         tier2_carbs = ft.Container(
             content=ft.Column([
                 ft.Text("Carbos", size=10.5, color=theme.COLOR_CARBS_LIGHT, weight=ft.FontWeight.W_600),
-                ft.Text(f"{total_carb}g", size=12.5, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY),
+                ft.Text(f"{theme.fmt_int(total_carb)}g", size=12.5, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY),
             ], spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
             bgcolor=theme.COLOR_CARBS_BG,
             padding=ft.Padding(6, 6, 6, 6),
@@ -292,7 +292,7 @@ def get_history_view(page: ft.Page, refresh_history):
         tier2_fat = ft.Container(
             content=ft.Column([
                 ft.Text("Grasas", size=10.5, color=theme.COLOR_FAT_LIGHT, weight=ft.FontWeight.W_600),
-                ft.Text(f"{total_fat}g", size=12.5, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY),
+                ft.Text(f"{theme.fmt_int(total_fat)}g", size=12.5, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY),
             ], spacing=2, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
             bgcolor=theme.COLOR_FAT_BG,
             padding=ft.Padding(6, 6, 6, 6),
@@ -313,9 +313,8 @@ def get_history_view(page: ft.Page, refresh_history):
                     content=ft.Column([
                         ft.Icon(ft.Icons.NO_FOOD_ROUNDED, size=32, color=theme.TEXT_MUTED),
                         ft.Text("No se registraron comidas en esta fecha.", size=12, color=theme.TEXT_SECONDARY),
-                        ft.Text(f"Hidratación registrada: {date_water} ml", size=11, color=theme.COLOR_WATER_LIGHT),
-                    ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=4),
-                    padding=20,
+                    ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=6),
+                    padding=24,
                     alignment=ft.Alignment(0, 0)
                 )
             )
@@ -344,35 +343,35 @@ def get_history_view(page: ft.Page, refresh_history):
                                 ft.Icon(data["icon"], size=15, color=data["color"]),
                                 ft.Text(meal_name, size=13, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY),
                             ], spacing=6),
-                            theme.badge(f"{int(meal_cals)} kcal", icon=ft.Icons.BOLT_ROUNDED, bg_color=theme.SURFACE_VARIANT, text_color=theme.PRIMARY_LIGHT, font_size=10)
+                            theme.badge(f"{theme.fmt_int(meal_cals)} kcal", icon=ft.Icons.BOLT_ROUNDED, bg_color=theme.SURFACE_VARIANT, text_color=theme.PRIMARY_LIGHT, font_size=10)
                         ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
                         padding=ft.Padding(2, 6, 2, 2)
                     )
                 )
                 for itm in items:
                     fname = itm['food_name']
-                    is_portion = "porción" in fname.lower()
-                    is_liquid = any(w in fname.lower() for w in ['leche', 'jugo', 'agua', 'yogur', 'aceite'])
+                    is_portion = "porción" in fname.lower() or "porciones" in fname.lower()
+                    is_liquid = any(w in fname.lower() for w in ['aceite', 'leche', 'yogur', 'salsa', 'jugo', 'agua', 'miel', 'crema']) and not is_portion
                     if is_portion:
-                        qty_str = f"{itm['amount_g'] / 100.0:g} porción"
+                        qty_str = f"{theme.fmt_dec(itm['amount_g'] / 100.0, 1, strip_zeros=True)} porción"
                     elif is_liquid:
-                        qty_str = f"{itm['amount_g']:g} ml"
+                        qty_str = f"{theme.fmt_dec(itm['amount_g'], 1, strip_zeros=True)} ml"
                     else:
-                        qty_str = f"{itm['amount_g']:g} g"
+                        qty_str = f"{theme.fmt_dec(itm['amount_g'], 1, strip_zeros=True)} g"
 
                     foods_content.append(
                         ft.Container(
                             content=ft.Column([
                                 ft.Row([
                                     ft.Text(fname, size=12.5, weight=ft.FontWeight.W_600, color=theme.TEXT_PRIMARY, expand=True),
-                                    ft.Text(f"{int(itm['calories'])} kcal", size=12, weight=ft.FontWeight.W_700, color=theme.PRIMARY_LIGHT),
+                                    ft.Text(f"{theme.fmt_int(itm['calories'])} kcal", size=12, weight=ft.FontWeight.W_700, color=theme.PRIMARY_LIGHT),
                                 ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
                                 ft.Row([
                                     ft.Text(qty_str, size=10.5, color=theme.TEXT_SECONDARY),
                                     ft.Text("•", size=10, color=theme.TEXT_MUTED),
-                                    ft.Text(f"P: {int(itm['protein'])}g", size=10, color=theme.COLOR_PROTEIN_LIGHT, weight=ft.FontWeight.W_600),
-                                    ft.Text(f"C: {int(itm['carbs'])}g", size=10, color=theme.COLOR_CARBS_LIGHT, weight=ft.FontWeight.W_600),
-                                    ft.Text(f"G: {int(itm['fat'])}g", size=10, color=theme.COLOR_FAT_LIGHT, weight=ft.FontWeight.W_600),
+                                    ft.Text(f"P: {theme.fmt_int(itm['protein'])}g", size=10, color=theme.COLOR_PROTEIN_LIGHT, weight=ft.FontWeight.W_600),
+                                    ft.Text(f"C: {theme.fmt_int(itm['carbs'])}g", size=10, color=theme.COLOR_CARBS_LIGHT, weight=ft.FontWeight.W_600),
+                                    ft.Text(f"G: {theme.fmt_int(itm['fat'])}g", size=10, color=theme.COLOR_FAT_LIGHT, weight=ft.FontWeight.W_600),
                                 ], spacing=6)
                             ], spacing=2),
                             padding=ft.Padding(10, 6, 10, 6),
@@ -409,7 +408,7 @@ def get_history_view(page: ft.Page, refresh_history):
                     ft.Divider(color=theme.SURFACE_BORDER, height=1),
                     ft.Row([
                         theme.subheader_text("Alimentos Consumidos"),
-                        theme.badge(f"{len(date_entries)} items", bg_color=theme.SURFACE_VARIANT, text_color=theme.TEXT_SECONDARY, font_size=10)
+                        theme.badge(f"{len(date_entries)} {'alimento' if len(date_entries) == 1 else 'alimentos'}", bg_color=theme.SURFACE_VARIANT, text_color=theme.TEXT_SECONDARY, font_size=10)
                     ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
                     ft.Container(content=ft.ListView(foods_content, spacing=6), height=240)
                 ], tight=True, spacing=10),
@@ -432,12 +431,21 @@ def get_history_view(page: ft.Page, refresh_history):
             bgcolor=theme.SURFACE_CARD,
         )
         def close_dlg(d):
-            d.open = False
-            page.update()
+            if hasattr(page, "close"):
+                page.close(d)
+            else:
+                d.open = False
+                if d in page.overlay:
+                    page.overlay.remove(d)
+                page.update()
 
-        page.overlay.append(dlg)
-        dlg.open = True
-        page.update()
+        if hasattr(page, "open"):
+            page.open(dlg)
+        else:
+            if dlg not in page.overlay:
+                page.overlay.append(dlg)
+            dlg.open = True
+            page.update()
 
     def on_date_picked(e):
         if date_picker.value:
@@ -456,6 +464,7 @@ def get_history_view(page: ft.Page, refresh_history):
         field_hint_text="dd/mm/aaaa",
         field_label_text="Ingresar fecha",
     )
+    page.overlay[:] = [ctrl for ctrl in page.overlay if not isinstance(ctrl, ft.DatePicker)]
     page.overlay.append(date_picker)
 
     def open_calendar(e):
@@ -499,7 +508,7 @@ def get_history_view(page: ft.Page, refresh_history):
     header = ft.Column([
         ft.Column([
             theme.header_text("Historial y Métricas"),
-            ft.Text("Evolución semanal y balance de macros", size=12, color=theme.TEXT_SECONDARY)
+            ft.Text("Evolución semanal de calorías y nutrientes", size=12, color=theme.TEXT_SECONDARY)
         ], spacing=2),
         ft.Row([
             ft.ElevatedButton(
@@ -589,15 +598,62 @@ def get_history_view(page: ft.Page, refresh_history):
             day_str = f"{date_obj.day:02d}/{date_obj.month:02d}/{date_obj.year}"
             db_date_str = day['date']
             
-            def delete_day_click(e, d_str=db_date_str):
-                db.delete_historical_day(d_str)
-                refresh_history()
-                page.snack_bar = theme.create_snackbar(
-                    content=ft.Text(f"Registros del día {d_str} eliminados."), 
-                    bgcolor=theme.SURFACE_CARD
+            def delete_day_click(e, d_str=db_date_str, disp_str=day_str):
+                def close_del(ev=None):
+                    if hasattr(page, "close"):
+                        page.close(dlg_del)
+                    else:
+                        dlg_del.open = False
+                        if dlg_del in page.overlay:
+                            page.overlay.remove(dlg_del)
+                        page.update()
+
+                def do_del(ev=None):
+                    close_del()
+                    db.delete_historical_day(d_str)
+                    refresh_history()
+                    page.snack_bar = theme.create_snackbar(
+                        content=ft.Text(f"Registros del día {disp_str} eliminados."),
+                        bgcolor=theme.SURFACE_CARD
+                    )
+                    page.snack_bar.open = True
+                    page.update()
+
+                dlg_del = ft.AlertDialog(
+                    modal=False,
+                    title=ft.Row([
+                        ft.Icon(ft.Icons.DELETE_ROUNDED, color=theme.DANGER_LIGHT, size=18),
+                        ft.Text("Eliminar Día", size=15, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY)
+                    ], spacing=6),
+                    content=ft.Text(
+                        f"¿Estás seguro de que deseas eliminar todos los registros del {disp_str}?",
+                        size=12,
+                        color=theme.TEXT_SECONDARY
+                    ),
+                    actions=[
+                        ft.TextButton("Cancelar", on_click=close_del, style=ft.ButtonStyle(color=theme.TEXT_SECONDARY)),
+                        ft.ElevatedButton(
+                            "Eliminar",
+                            icon=ft.Icons.DELETE_ROUNDED,
+                            on_click=do_del,
+                            style=ft.ButtonStyle(
+                                bgcolor=theme.DANGER,
+                                color="#FFFFFF",
+                                shape=ft.RoundedRectangleBorder(radius=8),
+                                padding=ft.Padding(left=14, top=8, right=14, bottom=8)
+                            )
+                        )
+                    ],
+                    bgcolor=theme.SURFACE_CARD,
+                    shape=ft.RoundedRectangleBorder(radius=14)
                 )
-                page.snack_bar.open = True
-                page.update()
+                if hasattr(page, "open"):
+                    page.open(dlg_del)
+                else:
+                    if dlg_del not in page.overlay:
+                        page.overlay.append(dlg_del)
+                    dlg_del.open = True
+                    page.update()
 
             day_title_row = [
                 ft.Icon(ft.Icons.EVENT_NOTE_ROUNDED, color=theme.TEXT_SECONDARY, size=16),
@@ -614,7 +670,7 @@ def get_history_view(page: ft.Page, refresh_history):
                             ft.Container(
                                 content=ft.Row([
                                     ft.Icon(ft.Icons.BOLT_ROUNDED, color=cal_color, size=13),
-                                    ft.Text(f"{cal} / {target_cal} kcal", color=cal_color, weight=ft.FontWeight.W_700, size=11.5),
+                                    ft.Text(f"{theme.fmt_int(cal)} / {theme.fmt_int(target_cal)} kcal", color=cal_color, weight=ft.FontWeight.W_700, size=11.5),
                                 ], spacing=3),
                                 bgcolor=theme.SURFACE_VARIANT,
                                 padding=ft.Padding(left=8, top=3, right=8, bottom=3),
@@ -637,7 +693,7 @@ def get_history_view(page: ft.Page, refresh_history):
                         ft.Container(
                             content=ft.Row([
                                 ft.Text("P:", size=11, weight=ft.FontWeight.W_700, color=theme.COLOR_PROTEIN_LIGHT),
-                                ft.Text(f"{int(day['protein'])}g", size=11, color=theme.TEXT_PRIMARY)
+                                ft.Text(f"{theme.fmt_int(day['protein'])}g", size=11, color=theme.TEXT_PRIMARY)
                             ], spacing=2),
                             bgcolor=theme.COLOR_PROTEIN_BG,
                             padding=ft.Padding(left=8, top=4, right=8, bottom=4),
@@ -647,7 +703,7 @@ def get_history_view(page: ft.Page, refresh_history):
                         ft.Container(
                             content=ft.Row([
                                 ft.Text("C:", size=11, weight=ft.FontWeight.W_700, color=theme.COLOR_CARBS_LIGHT),
-                                ft.Text(f"{int(day['carbs'])}g", size=11, color=theme.TEXT_PRIMARY)
+                                ft.Text(f"{theme.fmt_int(day['carbs'])}g", size=11, color=theme.TEXT_PRIMARY)
                             ], spacing=2),
                             bgcolor=theme.COLOR_CARBS_BG,
                             padding=ft.Padding(left=8, top=4, right=8, bottom=4),
@@ -657,7 +713,7 @@ def get_history_view(page: ft.Page, refresh_history):
                         ft.Container(
                             content=ft.Row([
                                 ft.Text("G:", size=11, weight=ft.FontWeight.W_700, color=theme.COLOR_FAT_LIGHT),
-                                ft.Text(f"{int(day['fat'])}g", size=11, color=theme.TEXT_PRIMARY)
+                                ft.Text(f"{theme.fmt_int(day['fat'])}g", size=11, color=theme.TEXT_PRIMARY)
                             ], spacing=2),
                             bgcolor=theme.COLOR_FAT_BG,
                             padding=ft.Padding(left=8, top=4, right=8, bottom=4),
@@ -667,7 +723,7 @@ def get_history_view(page: ft.Page, refresh_history):
                         ft.Container(
                             content=ft.Row([
                                 ft.Icon(ft.Icons.WATER_DROP_ROUNDED, color=theme.COLOR_WATER_LIGHT, size=13),
-                                ft.Text(f"{water} ml", color=theme.COLOR_WATER_LIGHT, weight=ft.FontWeight.W_700, size=11)
+                                ft.Text(f"{theme.fmt_int(water)} ml", color=theme.COLOR_WATER_LIGHT, weight=ft.FontWeight.W_700, size=11)
                             ], spacing=2),
                             bgcolor=theme.COLOR_WATER_BG,
                             padding=ft.Padding(left=8, top=4, right=8, bottom=4),

@@ -75,14 +75,10 @@ def main(page: ft.Page):
     # Fondo en tono Deep Obsidian evitando el negro plano puro
     page.bgcolor = theme.BG_OBSIDIAN
 
-    # Área de contenido animada fluida
-    content_area = ft.AnimatedSwitcher(
+    # Área de contenido principal fluida y libre de temblequeos de layout
+    content_area = ft.Container(
         content=ft.Container(),
-        transition=ft.AnimatedSwitcherTransition.FADE,
-        duration=150,
-        reverse_duration=120,
-        switch_in_curve=ft.AnimationCurve.EASE_OUT,
-        switch_out_curve=ft.AnimationCurve.EASE_IN,
+        expand=True,
     )
     
     # Contenedor principal sin barras redundantes para maximizar espacio vertical
@@ -146,7 +142,7 @@ def main(page: ft.Page):
     )
 
     def show_dashboard():
-        content_area.content = dashboard.get_dashboard_view(page, show_diary, show_dashboard)
+        content_area.content = dashboard.get_dashboard_view(page, show_diary, show_dashboard, on_navigate_profile=show_profile)
         bottom_nav.selected_index = 0
         page.update()
 
@@ -164,6 +160,8 @@ def main(page: ft.Page):
     def show_recipes():
         if "recipes" not in cached_views:
             cached_views["recipes"] = recipes.get_recipes_view(page)
+        elif hasattr(cached_views["recipes"], "_refresh_catalog"):
+            cached_views["recipes"]._refresh_catalog()
         content_area.content = cached_views["recipes"]
         bottom_nav.selected_index = 2
         page.update()
@@ -173,8 +171,50 @@ def main(page: ft.Page):
         bottom_nav.selected_index = 3
         page.update()
 
+    def show_create_profile(allow_cancel=True):
+        main_layout.visible = False
+        main_layout.opacity = 0
+        new_setup_view = None
+
+        def _restore_main(show_fn):
+            nonlocal new_setup_view
+            if new_setup_view and new_setup_view in page.controls:
+                page.controls.remove(new_setup_view)
+            main_layout.visible = True
+            show_fn()
+            page.update()
+            async def animate_main(e=None):
+                import asyncio
+                await asyncio.sleep(0.05)
+                main_layout.opacity = 1
+                page.update()
+            page.run_task(animate_main)
+
+        on_cancel_cb = (lambda: _restore_main(show_profile)) if allow_cancel else None
+        new_setup_view = setup.get_setup_view(
+            page,
+            on_finish=lambda: _restore_main(show_dashboard),
+            on_cancel=on_cancel_cb,
+        )
+        page.add(new_setup_view)
+        page.update()
+
+        async def animate_setup(e=None):
+            import asyncio
+            await asyncio.sleep(0.05)
+            new_setup_view.opacity = 1
+            page.update()
+        page.run_task(animate_setup)
+
     def show_profile():
-        content_area.content = profile.get_profile_view(page, show_dashboard)
+        if not db.get_profiles():
+            show_create_profile(allow_cancel=False)
+            return
+        content_area.content = profile.get_profile_view(
+            page,
+            show_profile,
+            on_create_profile=lambda: show_create_profile(allow_cancel=True),
+        )
         bottom_nav.selected_index = 4
         page.update()
 
@@ -199,22 +239,18 @@ def main(page: ft.Page):
 
         def finish_setup():
             nonlocal setup_view
-            setup_view.visible = False
+            if onboarding_view in page.controls:
+                page.controls.remove(onboarding_view)
+            if setup_view and setup_view in page.controls:
+                page.controls.remove(setup_view)
             main_layout.visible = True
             show_dashboard() 
             page.update()
             async def animate_main(e=None):
                 import asyncio
-                await asyncio.sleep(0.1)
+                await asyncio.sleep(0.05)
                 main_layout.opacity = 1
                 page.update()
-                try:
-                    page.window.width += 1
-                    page.update()
-                    page.window.width -= 1
-                    page.update()
-                except Exception:
-                    pass
             page.run_task(animate_main)
 
         def start_app(e):
@@ -227,16 +263,9 @@ def main(page: ft.Page):
             
             async def animate_setup(e=None):
                 import asyncio
-                await asyncio.sleep(0.1)
+                await asyncio.sleep(0.05)
                 setup_view.opacity = 1
                 page.update()
-                try:
-                    page.window.width += 1
-                    page.update()
-                    page.window.width -= 1
-                    page.update()
-                except Exception:
-                    pass
             page.run_task(animate_setup)
             
         onboarding_view = ft.Container(
@@ -263,7 +292,7 @@ def main(page: ft.Page):
                 ft.Text("Gestor de Calorías Regional", size=23, weight=ft.FontWeight.W_800, color=theme.TEXT_PRIMARY, text_align=ft.TextAlign.CENTER),
                 ft.Container(height=8),
                 ft.Text(
-                    "Control nutricional simple y preciso, adaptado a tus hábitos y a los platos tradicionales de nuestra región.", 
+                    "Control nutricional preciso y personalizado, adaptado a tus hábitos y a los platos tradicionales de nuestra región.", 
                     color=theme.TEXT_SECONDARY, size=13, text_align=ft.TextAlign.CENTER
                 ),
                 ft.Container(height=28),
@@ -287,16 +316,9 @@ def main(page: ft.Page):
         
         async def animate_in(e=None):
             import asyncio
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(0.05)
             onboarding_view.opacity = 1
             page.update()
-            try:
-                page.window.width += 1
-                page.update()
-                page.window.width -= 1
-                page.update()
-            except Exception:
-                pass
             
         page.run_task(animate_in)
 
@@ -310,16 +332,9 @@ def main(page: ft.Page):
         
         async def animate_main(e=None):
             import asyncio
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(0.05)
             main_layout.opacity = 1
             page.update()
-            try:
-                page.window.width += 1
-                page.update()
-                page.window.width -= 1
-                page.update()
-            except Exception:
-                pass
             
         page.run_task(animate_main)
         

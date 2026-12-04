@@ -1,4 +1,10 @@
 import flet as ft
+import analytics
+
+fmt_int = analytics.fmt_int
+fmt_dec = analytics.fmt_dec
+parse_int = analytics.parse_int
+parse_float = analytics.parse_float
 
 # =====================================================================
 # SISTEMA DE DISEÑO: PALETA "DEEP OBSIDIAN & EMERALD VITALITY"
@@ -6,11 +12,9 @@ import flet as ft
 
 # Superficies & Fondos (Obsidiana Profundo)
 BG_OBSIDIAN = "#0D1117"
-BG_OBSIDIAN_ALT = "#10141D"
 SURFACE = "#161B26"
 SURFACE_CARD = "#161B26"
 SURFACE_VARIANT = "#1F2636"
-SURFACE_ELEVATED = "#232B3C"
 SURFACE_BORDER = "#262E3F"
 SURFACE_BORDER_ACTIVE = "#3B475E"
 
@@ -22,7 +26,6 @@ PRIMARY_BG = "#064E3B"       # Subtle badge background
 
 # Acento Secundario & Utilidades
 SECONDARY = "#38BDF8"        # Sky Blue / Cyan
-SECONDARY_VARIANT = "#0284C7"
 
 # Identidad Cromática Estricta de Macronutrientes
 COLOR_PROTEIN = "#8B5CF6"       # Púrpura elegante (Violet 500)
@@ -41,18 +44,10 @@ COLOR_WATER = "#06B6D4"         # Cian / Aqua eléctrico (Cyan 500)
 COLOR_WATER_LIGHT = "#38BDF8"   # Aqua brillante
 COLOR_WATER_BG = "#083344"      # Aqua profundo
 
-# Alimentos Regionales & Tradicionales
-COLOR_REGIONAL = "#10B981"      # Esmeralda Vitalidad
-COLOR_REGIONAL_BG = "#064E3B"
-COLOR_TRADITIONAL = "#818CF8"   # Índigo Suave
-COLOR_RECIPE = "#EC4899"        # Rosa / Magenta gastronómico
-
 # Estados & Semántica
 DANGER = "#EF4444"              # Rojo Coral
 DANGER_LIGHT = "#F87171"
 DANGER_BG = "#450A0A"
-WARNING = "#F59E0B"
-SUCCESS = "#10B981"
 
 # Tipografía & Contraste
 TEXT_PRIMARY = "#F8FAFC"        # Blanco suave / Slate 50
@@ -61,13 +56,12 @@ TEXT_MUTED = "#64748B"          # Slate 500
 
 # Animación Estándar para Micro-interacciones
 STANDARD_ANIMATION = ft.Animation(duration=200, curve=ft.AnimationCurve.EASE_OUT)
-SMOOTH_ANIMATION = ft.Animation(duration=350, curve=ft.AnimationCurve.EASE_OUT_CUBIC)
 
 # =====================================================================
 # ESTILOS DE COMPONENTES REUTILIZABLES
 # =====================================================================
 
-def get_card_style(padding=20, border_radius=18, animate=True):
+def get_card_style(padding=20, border_radius=18, animate=False):
     """Estilo base unificado para tarjetas premium con efecto de elevación y borde fino."""
     style = {
         "bgcolor": SURFACE_CARD,
@@ -103,6 +97,27 @@ def get_input_style(label, icon=None):
         "content_padding": ft.Padding(left=16, top=14, right=16, bottom=14),
     }
 
+def get_dropdown_style(label=None, dense=True):
+    """Estilo moderno y consistente para selectores desplegables (Dropdown) idéntico al Dashboard."""
+    style = {
+        "border_color": "#334155",
+        "focused_border_color": PRIMARY,
+        "color": TEXT_PRIMARY,
+        "bgcolor": "#1E293B",  # Fondo slate del menú desplegable emergente (igual al Dashboard)
+        "fill_color": "#1E293B",
+        "filled": True,
+        "border_radius": 12,
+        "select_icon": ft.Icons.EXPAND_MORE_ROUNDED,
+        "select_icon_enabled_color": "#94A3B8",
+        "select_icon_size": 20,
+        "dense": dense,
+        "content_padding": ft.Padding(left=12, top=10, right=10, bottom=10),
+    }
+    if label:
+        style["label"] = label
+        style["label_style"] = ft.TextStyle(color=TEXT_SECONDARY, size=12.5)
+    return style
+
 def get_button_style():
     """Botón principal de alta visibilidad en esmeralda vibrante."""
     return ft.ButtonStyle(
@@ -116,32 +131,6 @@ def get_button_style():
         padding=ft.Padding(left=20, top=16, right=20, bottom=16),
         elevation={"default": 2, "hovered": 5},
         animation_duration=200,
-    )
-
-def get_secondary_button_style():
-    """Botón secundario sutil con fondo semi-elevado y borde obsidiana."""
-    return ft.ButtonStyle(
-        color=TEXT_PRIMARY,
-        bgcolor={
-            ft.ControlState.DEFAULT: SURFACE_VARIANT,
-            ft.ControlState.HOVERED: SURFACE_ELEVATED,
-        },
-        shape=ft.RoundedRectangleBorder(radius=14),
-        padding=ft.Padding(left=18, top=14, right=18, bottom=14),
-        side=ft.BorderSide(1, SURFACE_BORDER),
-        animation_duration=200,
-    )
-
-def get_accent_button_style(color=PRIMARY, text_color="#FFFFFF"):
-    """Botón con color de acento personalizado."""
-    return ft.ButtonStyle(
-        color=text_color,
-        bgcolor={
-            ft.ControlState.DEFAULT: color,
-            ft.ControlState.HOVERED: PRIMARY_DARK,
-        },
-        shape=ft.RoundedRectangleBorder(radius=12),
-        padding=ft.Padding(left=14, top=10, right=14, bottom=10),
     )
 
 # =====================================================================
@@ -205,79 +194,165 @@ def recipe_badge():
 # MÁSCARAS DE DIFUMINADO / DESVANECIDO PARA DESPLAZAMIENTO (VIGNETTE)
 # =====================================================================
 
-def fade_scroll_vertical(content, top_fade=False, bottom_fade=True, height=None, border_radius=None):
+def fade_scroll_vertical(content, bg_color=SURFACE_CARD, mask_height=28, height=None, expand=True):
     """
-    Aplica una máscara de degradado (ShaderMask) vertical para difuminar suavemente el borde
-    inferior cuando un elemento queda cortado al final, manteniendo el inicio 100% nítido y claro.
+    Envuelve un contenedor de desplazamiento vertical (ListView o Column) en un Stack
+    con dos máscaras de gradiente dinámicas en los bordes superior e inferior.
+    Reacciona a la posición de scroll (on_scroll) para ocultar/mostrar las máscaras suavemente:
+    - Inicio (pixels <= 5): máscara superior invisible, máscara inferior visible.
+    - Intermedio: ambas máscaras visibles.
+    - Fin (pixels >= max_scroll_extent - 5): máscara superior visible, máscara inferior invisible.
+    Ambas máscaras cuentan con ignore_interactions=True para no bloquear clics ni scroll.
     """
-    colors = []
-    stops = []
-    
-    if top_fade:
-        colors.extend([ft.Colors.TRANSPARENT, ft.Colors.BLACK])
-        stops.extend([0.0, 0.04])
-    else:
-        colors.append(ft.Colors.BLACK)
-        stops.append(0.0)
-        
-    if bottom_fade:
-        colors.extend([ft.Colors.BLACK, ft.Colors.TRANSPARENT])
-        stops.extend([0.96, 1.0])
-    else:
-        colors.append(ft.Colors.BLACK)
-        stops.append(1.0)
-        
-    gradient = ft.LinearGradient(
-        begin=ft.alignment.top_center,
-        end=ft.alignment.bottom_center,
-        colors=colors,
-        stops=stops
-    )
-    
-    mask = ft.ShaderMask(
-        content=content,
-        shader=gradient,
-        blend_mode=ft.BlendMode.DST_IN,
-        border_radius=border_radius,
-        expand=True if height is not None else False
-    )
-    
-    if height is not None:
-        return ft.Container(content=mask, height=height)
-    return mask
+    transparent_bg = with_opacity(0.0, bg_color) if (bg_color and bg_color.startswith("#") and len(bg_color) == 7) else ft.Colors.TRANSPARENT
 
-def fade_scroll_horizontal(content, left_fade=False, right_fade=True, border_radius=None):
-    """
-    Aplica una máscara de degradado (ShaderMask) horizontal únicamente en el borde
-    derecho donde se corta el chip, manteniendo el inicio completamente nítido.
-    """
-    colors = []
-    stops = []
-    
-    if left_fade:
-        colors.extend([ft.Colors.TRANSPARENT, ft.Colors.BLACK])
-        stops.extend([0.0, 0.04])
-    else:
-        colors.append(ft.Colors.BLACK)
-        stops.append(0.0)
-        
-    if right_fade:
-        colors.extend([ft.Colors.BLACK, ft.Colors.TRANSPARENT])
-        stops.extend([0.91, 1.0])
-    else:
-        colors.append(ft.Colors.BLACK)
-        stops.append(1.0)
-        
-    gradient = ft.LinearGradient(
-        begin=ft.alignment.center_left,
-        end=ft.alignment.center_right,
-        colors=colors,
-        stops=stops
+    top_mask = ft.Container(
+        height=mask_height,
+        left=0,
+        right=0,
+        top=0,
+        gradient=ft.LinearGradient(
+            begin=ft.alignment.top_center,
+            end=ft.alignment.bottom_center,
+            colors=[bg_color, transparent_bg]
+        ),
+        ignore_interactions=True,
+        opacity=0.0,
+        animate_opacity=ft.Animation(150, ft.AnimationCurve.EASE_OUT)
     )
-    
-    return ft.ShaderMask(
-        content=content,
-        shader=gradient,
-        blend_mode=ft.BlendMode.DST_IN,
-        border_radius=border_radius
+
+    bottom_mask = ft.Container(
+        height=mask_height,
+        left=0,
+        right=0,
+        bottom=0,
+        gradient=ft.LinearGradient(
+            begin=ft.alignment.top_center,
+            end=ft.alignment.bottom_center,
+            colors=[transparent_bg, bg_color]
+        ),
+        ignore_interactions=True,
+        opacity=1.0,
+        animate_opacity=ft.Animation(150, ft.AnimationCurve.EASE_OUT)
+    )
+
+    def on_scroll(e: ft.OnScrollEvent):
+        pixels = getattr(e, "pixels", 0.0) or 0.0
+        max_extent = getattr(e, "max_scroll_extent", 0.0) or 0.0
+
+        if max_extent <= 5:
+            target_top = 0.0
+            target_bottom = 0.0
+        elif pixels <= 5:
+            target_top = 0.0
+            target_bottom = 1.0
+        elif pixels >= max_extent - 5:
+            target_top = 1.0
+            target_bottom = 0.0
+        else:
+            target_top = 1.0
+            target_bottom = 1.0
+
+        if top_mask.opacity != target_top:
+            top_mask.opacity = target_top
+            if top_mask.page:
+                top_mask.update()
+
+        if bottom_mask.opacity != target_bottom:
+            bottom_mask.opacity = target_bottom
+            if bottom_mask.page:
+                bottom_mask.update()
+
+    if hasattr(content, "on_scroll"):
+        content.on_scroll = on_scroll
+
+    content._fade_top_mask = top_mask
+    content._fade_bottom_mask = bottom_mask
+
+    stack = ft.Stack(
+        controls=[content, top_mask, bottom_mask],
+        expand=expand if height is None else True
+    )
+
+    if height is not None:
+        return ft.Container(content=stack, height=height)
+    return stack
+
+def fade_scroll_horizontal(content, bg_color=SURFACE_CARD, mask_width=30):
+    """
+    Envuelve un contenedor de desplazamiento horizontal (Row o ListView) en un Stack
+    con dos indicadores de desborde dinámicos (Edge Fade Masks) en ambos márgenes.
+    Las máscaras reaccionan fluidamente a la posición del scroll (on_scroll)
+    mostrando u ocultando los degradados sin bloquear interacción y sin parpadeos:
+    - Inicio (pixels <= 5): máscara izquierda invisible, máscara derecha visible.
+    - Intermedio: ambas máscaras visibles.
+    - Fin (pixels >= max_scroll_extent - 5): máscara izquierda visible, máscara derecha invisible.
+    """
+    transparent_bg = with_opacity(0.0, bg_color) if (bg_color and bg_color.startswith("#") and len(bg_color) == 7) else ft.Colors.TRANSPARENT
+
+    left_mask = ft.Container(
+        width=mask_width,
+        left=0,
+        top=0,
+        bottom=0,
+        gradient=ft.LinearGradient(
+            begin=ft.alignment.center_left,
+            end=ft.alignment.center_right,
+            colors=[bg_color, transparent_bg]
+        ),
+        ignore_interactions=True,
+        opacity=0.0,
+        animate_opacity=ft.Animation(150, ft.AnimationCurve.EASE_OUT)
+    )
+
+    right_mask = ft.Container(
+        width=mask_width,
+        right=0,
+        top=0,
+        bottom=0,
+        gradient=ft.LinearGradient(
+            begin=ft.alignment.center_left,
+            end=ft.alignment.center_right,
+            colors=[transparent_bg, bg_color]
+        ),
+        ignore_interactions=True,
+        opacity=1.0,
+        animate_opacity=ft.Animation(150, ft.AnimationCurve.EASE_OUT)
+    )
+
+    def on_scroll(e: ft.OnScrollEvent):
+        pixels = getattr(e, "pixels", 0.0) or 0.0
+        max_extent = getattr(e, "max_scroll_extent", 0.0) or 0.0
+
+        if max_extent <= 5:
+            target_left = 0.0
+            target_right = 0.0
+        elif pixels <= 5:
+            target_left = 0.0
+            target_right = 1.0
+        elif pixels >= max_extent - 5:
+            target_left = 1.0
+            target_right = 0.0
+        else:
+            target_left = 1.0
+            target_right = 1.0
+
+        if left_mask.opacity != target_left:
+            left_mask.opacity = target_left
+            if left_mask.page:
+                left_mask.update()
+
+        if right_mask.opacity != target_right:
+            right_mask.opacity = target_right
+            if right_mask.page:
+                right_mask.update()
+
+    if hasattr(content, "on_scroll"):
+        content.on_scroll = on_scroll
+
+    content._fade_left_mask = left_mask
+    content._fade_right_mask = right_mask
+
+    return ft.Stack(
+        controls=[content, left_mask, right_mask]
     )

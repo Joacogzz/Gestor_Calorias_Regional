@@ -1,5 +1,6 @@
 import flet as ft
 import database as db
+import analytics
 from ui import theme
 
 def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
@@ -10,6 +11,12 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
     
     current_filter = "ALL" # ALL, REGIONAL, FAVORITES, RECIPES
     results_list = ft.ListView(expand=True, spacing=8)
+    catalog_list_container = theme.fade_scroll_vertical(
+        results_list, 
+        bg_color=theme.SURFACE_CARD, 
+        mask_height=28, 
+        height=270
+    )
     diary_list = ft.ListView(expand=True, spacing=10)
     
     # -------------------------------------------------------------
@@ -61,7 +68,7 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                             ft.Icon(data["icon"], size=16, color=data["color"]),
                             ft.Text(meal_name, size=14, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY),
                         ], spacing=6),
-                        theme.badge(f"{int(meal_cals)} kcal", icon=ft.Icons.BOLT_ROUNDED, bg_color=theme.SURFACE_VARIANT, text_color=theme.PRIMARY_LIGHT, font_size=10)
+                        theme.badge(f"{theme.fmt_int(meal_cals)} kcal", icon=ft.Icons.BOLT_ROUNDED, bg_color=theme.SURFACE_VARIANT, text_color=theme.PRIMARY_LIGHT, font_size=10)
                     ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
                     padding=ft.Padding(left=4, top=6, right=4, bottom=2)
                 )
@@ -74,11 +81,11 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                 is_liquid = any(w in food_name_lower for w in ['aceite', 'leche', 'yogur', 'salsa', 'jugo', 'agua', 'miel', 'crema'])
                 
                 if is_portion_unit:
-                    amount_str = f"{e['amount_g'] / 100.0:g} porción"
+                    amount_str = f"{theme.fmt_dec(e['amount_g'] / 100.0, 2, strip_zeros=True)} porción"
                 elif is_liquid:
-                    amount_str = f"{e['amount_g']:g} ml"
+                    amount_str = f"{theme.fmt_dec(e['amount_g'], 1, strip_zeros=True)} ml"
                 else:
-                    amount_str = f"{e['amount_g']:g} g"
+                    amount_str = f"{theme.fmt_dec(e['amount_g'], 1, strip_zeros=True)} g"
                 
                 diary_list.controls.append(
                     ft.Container(
@@ -112,11 +119,11 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                                     padding=ft.Padding(left=6, top=2, right=6, bottom=2),
                                     border_radius=6,
                                 ),
-                                ft.Text(f"{int(e['calories'])} kcal", size=11, weight=ft.FontWeight.W_700, color=theme.PRIMARY_LIGHT),
+                                ft.Text(f"{theme.fmt_int(e['calories'])} kcal", size=11, weight=ft.FontWeight.W_700, color=theme.PRIMARY_LIGHT),
                                 ft.Text("•", size=10, color=theme.TEXT_MUTED),
-                                ft.Text(f"P: {int(e['protein'])}g", size=10, color=theme.COLOR_PROTEIN_LIGHT, weight=ft.FontWeight.W_600),
-                                ft.Text(f"C: {int(e['carbs'])}g", size=10, color=theme.COLOR_CARBS_LIGHT, weight=ft.FontWeight.W_600),
-                                ft.Text(f"G: {int(e['fat'])}g", size=10, color=theme.COLOR_FAT_LIGHT, weight=ft.FontWeight.W_600),
+                                ft.Text(f"P: {theme.fmt_int(e['protein'])}g", size=10, color=theme.COLOR_PROTEIN_LIGHT, weight=ft.FontWeight.W_600),
+                                ft.Text(f"C: {theme.fmt_int(e['carbs'])}g", size=10, color=theme.COLOR_CARBS_LIGHT, weight=ft.FontWeight.W_600),
+                                ft.Text(f"G: {theme.fmt_int(e['fat'])}g", size=10, color=theme.COLOR_FAT_LIGHT, weight=ft.FontWeight.W_600),
                             ], spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER)
                         ], spacing=3),
                         padding=ft.Padding(left=12, top=8, right=8, bottom=8),
@@ -160,6 +167,11 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
             catalog_count_badge.value = f"{len(results)} disponibles"
         
         if not results:
+            if hasattr(results_list, "_fade_top_mask") and getattr(results_list._fade_top_mask, "page", None):
+                results_list._fade_top_mask.opacity = 0.0
+                results_list._fade_bottom_mask.opacity = 0.0
+                results_list._fade_top_mask.update()
+                results_list._fade_bottom_mask.update()
             results_list.controls.append(
                 ft.Container(
                     content=ft.Column([
@@ -226,15 +238,20 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                         # Nivel 2: Calorías y Macronutrientes con ancho completo garantizado
                         ft.Row([
                             ft.Container(
-                                content=ft.Text(f"{int(f['calories_per_100g'])} kcal / 100g", size=11, weight=ft.FontWeight.W_700, color=theme.PRIMARY_LIGHT),
+                                content=ft.Text(
+                                    f"{theme.fmt_int(f['calories_per_100g'])} kcal / {'porción' if is_recipe else '100g'}",
+                                    size=11,
+                                    weight=ft.FontWeight.W_700,
+                                    color=theme.PRIMARY_LIGHT,
+                                ),
                                 bgcolor=theme.PRIMARY_BG,
                                 padding=ft.Padding(left=6, top=2, right=6, bottom=2),
                                 border_radius=6,
                             ),
                             ft.Text("•", size=10, color=theme.TEXT_MUTED),
-                            ft.Text(f"P: {int(f['protein_per_100g'])}g", size=11, color=theme.COLOR_PROTEIN_LIGHT, weight=ft.FontWeight.W_600),
-                            ft.Text(f"C: {int(f['carbs_per_100g'])}g", size=11, color=theme.COLOR_CARBS_LIGHT, weight=ft.FontWeight.W_600),
-                            ft.Text(f"G: {int(f['fat_per_100g'])}g", size=11, color=theme.COLOR_FAT_LIGHT, weight=ft.FontWeight.W_600),
+                            ft.Text(f"P: {theme.fmt_int(f['protein_per_100g'])}g", size=11, color=theme.COLOR_PROTEIN_LIGHT, weight=ft.FontWeight.W_600),
+                            ft.Text(f"C: {theme.fmt_int(f['carbs_per_100g'])}g", size=11, color=theme.COLOR_CARBS_LIGHT, weight=ft.FontWeight.W_600),
+                            ft.Text(f"G: {theme.fmt_int(f['fat_per_100g'])}g", size=11, color=theme.COLOR_FAT_LIGHT, weight=ft.FontWeight.W_600),
                         ], spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER)
                     ], spacing=6),
                     padding=ft.Padding(left=12, top=10, right=10, bottom=10),
@@ -245,6 +262,11 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                 )
             )
         results_list.controls.append(ft.Container(height=24))
+        if hasattr(results_list, "_fade_top_mask") and getattr(results_list._fade_top_mask, "page", None):
+            results_list._fade_top_mask.opacity = 0.0
+            results_list._fade_bottom_mask.opacity = 1.0 if len(results) > 2 else 0.0
+            results_list._fade_top_mask.update()
+            results_list._fade_bottom_mask.update()
         page.update()
 
     def toggle_fav(food_id, is_favorite):
@@ -331,6 +353,7 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
         page.update()
 
     filter_chips_row = ft.Row([btn_all, btn_regional, btn_basic, btn_fav, btn_rec], spacing=8, scroll=ft.ScrollMode.HIDDEN)
+    filter_chips_container = theme.fade_scroll_horizontal(filter_chips_row, bg_color=theme.SURFACE_CARD, mask_width=30)
 
     # -------------------------------------------------------------
     # 3. DIÁLOGO CREAR ALIMENTO MANUAL
@@ -342,36 +365,47 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
         carb_input = ft.TextField(**theme.get_input_style("Carbohidratos (g)", ft.Icons.GRAIN_ROUNDED), keyboard_type=ft.KeyboardType.NUMBER)
         fat_input = ft.TextField(**theme.get_input_style("Grasas (g)", ft.Icons.OPACITY_ROUNDED), keyboard_type=ft.KeyboardType.NUMBER)
         
-        def save_custom(ev):
-            try:
-                db.add_custom_food(
-                    name_input.value,
-                    float(cal_input.value),
-                    float(prot_input.value),
-                    float(carb_input.value),
-                    float(fat_input.value)
-                )
+        def close_dlg(ev=None):
+            if hasattr(page, "close"):
+                page.close(dlg)
+            else:
                 dlg.open = False
-                search_input.value = name_input.value
+                if dlg in page.overlay:
+                    page.overlay.remove(dlg)
+                page.update()
+
+        def save_custom(ev):
+            food_name = (name_input.value or "").strip()
+            if not food_name:
+                name_input.error_text = "Ingresa el nombre del alimento"
+                page.update()
+                return
+            name_input.error_text = None
+            try:
+                cal_v = theme.parse_float(cal_input.value)
+                prot_v = theme.parse_float(prot_input.value)
+                carb_v = theme.parse_float(carb_input.value)
+                fat_v = theme.parse_float(fat_input.value)
+                if min(cal_v, prot_v, carb_v, fat_v) < 0:
+                    raise ValueError("Negativo")
+                db.add_custom_food(food_name, cal_v, prot_v, carb_v, fat_v)
+                close_dlg()
+                search_input.value = food_name
                 search_click(None)
                 page.snack_bar = theme.create_snackbar(
-                    content=ft.Text(f"Alimento '{name_input.value}' creado correctamente."),
+                    content=ft.Text(f"Alimento '{food_name}' creado correctamente."),
                     bgcolor=theme.SURFACE_CARD
                 )
                 page.snack_bar.open = True
                 page.update()
             except ValueError:
-                cal_input.error_text = "Ingresa números válidos"
+                cal_input.error_text = "Ingresa números válidos (>= 0)"
                 page.update()
 
-        def close_dlg(ev=None):
-            dlg.open = False
-            page.update()
-            
         dlg = ft.AlertDialog(
             title=ft.Row([
                 ft.Icon(ft.Icons.ADD_CIRCLE_OUTLINE_ROUNDED, color=theme.PRIMARY),
-                ft.Text("Nuevo Alimento", size=18, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY)
+                ft.Text("Nuevo Alimento", size=17, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY, expand=True)
             ], spacing=8),
             content=ft.Column([
                 name_input, cal_input, prot_input, carb_input, fat_input
@@ -382,9 +416,13 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
             ],
             bgcolor=theme.SURFACE_CARD,
         )
-        page.overlay.append(dlg)
-        dlg.open = True
-        page.update()
+        if hasattr(page, "open"):
+            page.open(dlg)
+        else:
+            if dlg not in page.overlay:
+                page.overlay.append(dlg)
+            dlg.open = True
+            page.update()
 
     # -------------------------------------------------------------
     # 4. DIÁLOGO AGREGAR / EDITAR ALIMENTO CON PREVISUALIZACIÓN VIVA
@@ -398,7 +436,7 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
             base_measure = "Porciones"
             options = [ft.dropdown.Option("Porciones")]
             icon = ft.Icons.PIE_CHART_ROUNDED
-            default_val = str(edit_entry['amount_g'] / 100.0) if edit_entry else "1"
+            default_val = theme.fmt_dec(edit_entry['amount_g'] / 100.0, 2, strip_zeros=True) if edit_entry else "1"
         else:
             base_measure = "Mililitros" if is_liquid else "Gramos"
             options = [
@@ -408,7 +446,7 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                 ft.dropdown.Option(f"Taza (~200{unit})")
             ]
             icon = ft.Icons.WATER_DROP_ROUNDED if is_liquid else ft.Icons.SCALE_ROUNDED
-            default_val = str(edit_entry['amount_g']) if edit_entry else "100"
+            default_val = theme.fmt_dec(edit_entry['amount_g'], 1, strip_zeros=True) if edit_entry else "100"
             
         amount_input = ft.TextField(
             **theme.get_input_style("Cantidad", icon), 
@@ -417,19 +455,12 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
         )
         
         measure_dropdown = ft.Dropdown(
-            label="Medida",
             options=options,
             value=base_measure,
-            border_color=theme.SURFACE_BORDER,
-            focused_border_color=theme.PRIMARY,
-            color=theme.TEXT_PRIMARY,
-            border_radius=14,
-            filled=True,
-            fill_color=theme.SURFACE_VARIANT,
+            **theme.get_dropdown_style("Medida")
         )
         
         meal_dropdown = ft.Dropdown(
-            label="Momento de Consumo",
             options=[
                 ft.dropdown.Option("Desayuno"),
                 ft.dropdown.Option("Almuerzo"),
@@ -437,12 +468,7 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                 ft.dropdown.Option("Snack")
             ],
             value=edit_entry.get('meal_type', 'Almuerzo') if edit_entry else 'Almuerzo',
-            border_color=theme.SURFACE_BORDER,
-            focused_border_color=theme.PRIMARY,
-            color=theme.TEXT_PRIMARY,
-            border_radius=14,
-            filled=True,
-            fill_color=theme.SURFACE_VARIANT,
+            **theme.get_dropdown_style("Momento de Consumo")
         )
 
         preview_cals = ft.Text("0 kcal", size=12, weight=ft.FontWeight.W_700, color=theme.PRIMARY_LIGHT)
@@ -450,7 +476,7 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
 
         def recalculate_preview(ev=None):
             try:
-                val = float(amount_input.value)
+                val = theme.parse_float(amount_input.value)
                 m = measure_dropdown.value
                 if is_recipe:
                     g = val * 100
@@ -460,13 +486,13 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                     if m.startswith("Cucharada"): g = val * 15
                     if m.startswith("Taza"): g = val * 200
                 factor = g / 100.0
-                c = int(f_data['calories_per_100g'] * factor)
-                p = int(f_data['protein_per_100g'] * factor)
-                cb = int(f_data['carbs_per_100g'] * factor)
-                ft_val = int(f_data['fat_per_100g'] * factor)
+                c = theme.fmt_int(f_data['calories_per_100g'] * factor)
+                p = theme.fmt_int(f_data['protein_per_100g'] * factor)
+                cb = theme.fmt_int(f_data['carbs_per_100g'] * factor)
+                ft_val = theme.fmt_int(f_data['fat_per_100g'] * factor)
                 preview_cals.value = f"{c} kcal"
                 preview_macros.value = f"P: {p}g • C: {cb}g • G: {ft_val}g"
-            except:
+            except Exception:
                 preview_cals.value = "—"
                 preview_macros.value = ""
             page.update()
@@ -477,7 +503,7 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
         
         def confirm_add(e):
             try:
-                val = float(amount_input.value)
+                val = theme.parse_float(amount_input.value)
                 if val <= 0:
                     amount_input.error_text = "Ingresa una cantidad mayor a 0"
                     page.update()
@@ -505,7 +531,7 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                     db.add_diary_entry(f_data['id'], f_data['name'], g, cal, prot, carb, fat, meal_dropdown.value)
                     msg = f"¡{f_data['name']} agregado al diario!"
                     
-                dlg.open = False
+                close_dlg()
                 render_diary()
                 page.snack_bar = theme.create_snackbar(
                     content=ft.Row([
@@ -522,13 +548,26 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                 page.update()
 
         def close_dlg(ev=None):
-            dlg.open = False
-            page.update()
+            if hasattr(page, "close"):
+                page.close(dlg)
+            else:
+                dlg.open = False
+                if dlg in page.overlay:
+                    page.overlay.remove(dlg)
+                page.update()
             
         dlg = ft.AlertDialog(
             title=ft.Row([
                 ft.Icon(ft.Icons.RESTAURANT_ROUNDED, color=theme.PRIMARY_LIGHT, size=20),
-                ft.Text(f"{'Modificar' if edit_entry else 'Registrar'} {f_data['name']}", size=16, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY)
+                ft.Text(
+                    f"{'Modificar' if edit_entry else 'Registrar'} {f_data['name']}", 
+                    size=15, 
+                    weight=ft.FontWeight.W_700, 
+                    color=theme.TEXT_PRIMARY,
+                    expand=True,
+                    max_lines=2,
+                    overflow=ft.TextOverflow.ELLIPSIS
+                )
             ], spacing=8),
             content=ft.Container(
                 content=ft.Column([
@@ -559,14 +598,22 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
             actions_alignment=ft.MainAxisAlignment.END,
             bgcolor=theme.SURFACE_CARD,
         )
-        page.overlay.append(dlg)
-        dlg.open = True
-        page.update()
+        if hasattr(page, "open"):
+            page.open(dlg)
+        else:
+            if dlg not in page.overlay:
+                page.overlay.append(dlg)
+            dlg.open = True
+            page.update()
 
     def open_edit_dialog(entry):
-        results = db.search_foods(entry['food_name'], limit=5)
-        if results:
-            open_add_dialog(results[0], edit_entry=entry)
+        food_match = db.get_food_by_id(entry.get('food_id'))
+        if not food_match:
+            results = db.search_foods(entry['food_name'], limit=20)
+            exact = [r for r in results if r['name'] == entry['food_name']]
+            food_match = exact[0] if exact else (results[0] if results else None)
+        if food_match:
+            open_add_dialog(food_match, edit_entry=entry)
         else:
             page.snack_bar = theme.create_snackbar(ft.Text("Alimento original no encontrado."), bgcolor=theme.DANGER_BG)
             page.snack_bar.open = True
@@ -582,13 +629,18 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
     # -------------------------------------------------------------
     # 5. WIDGET DE HIDRATACIÓN (REGISTRO EN DIARIO)
     # -------------------------------------------------------------
-    profile = db.get_profile() or {}
-    water_target = profile.get('water_goal', 2000)
+    def get_effective_water_target():
+        curr_prof = db.get_profile() or {}
+        extra_kcal = sum(a.get('calories_burned', 0) for a in db.get_activities_today() if a.get('category') != 'preset')
+        return int(round(curr_prof.get('water_goal', 2000) + extra_kcal))
+
+    water_target = get_effective_water_target()
     water_ml = db.get_water_today()
     water_progress = min(water_ml / water_target, 1.0) if water_target > 0 else 0
     water_pct = int(water_progress * 100)
 
-    water_ml_text = ft.Text(f"{water_ml}", size=16, weight=ft.FontWeight.W_800, color=theme.TEXT_PRIMARY)
+    water_ml_text = ft.Text(theme.fmt_int(water_ml), size=16, weight=ft.FontWeight.W_800, color=theme.TEXT_PRIMARY)
+    water_target_text = ft.Text(f"/ {theme.fmt_int(water_target)} ml", size=12, color=theme.TEXT_SECONDARY)
     water_badge_text = ft.Text(f"{water_pct}%", size=11, weight=ft.FontWeight.W_700, color=theme.COLOR_WATER_LIGHT)
     water_progress_bar = ft.ProgressBar(
         value=water_progress, 
@@ -613,18 +665,21 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
     )
 
     def update_water_ui():
-        nonlocal water_ml, water_progress, water_pct
+        nonlocal water_ml, water_target, water_progress, water_pct
         water_ml = db.get_water_today()
+        water_target = get_effective_water_target()
         water_progress = min(water_ml / water_target, 1.0) if water_target > 0 else 0
         water_pct = int(water_progress * 100)
-        water_ml_text.value = f"{water_ml}"
+        water_ml_text.value = theme.fmt_int(water_ml)
+        water_target_text.value = f"/ {theme.fmt_int(water_target)} ml"
         water_badge_text.value = f"{water_pct}%"
         water_progress_bar.value = water_progress
-        water_card.update()
+        if getattr(water_card, "page", None):
+            water_card.update()
 
     def submit_water(e=None):
         try:
-            val = int(water_input.value.strip())
+            val = theme.parse_int(water_input.value)
             if val > 0:
                 db.add_water(val)
                 water_input.value = ""
@@ -632,7 +687,7 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                 page.snack_bar = theme.create_snackbar(
                     content=ft.Row([
                         ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED, color=theme.COLOR_WATER_LIGHT, size=16),
-                        ft.Text(f"+{val} ml de agua registrados.", size=12, color=theme.TEXT_PRIMARY)
+                        ft.Text(f"+{theme.fmt_int(val)} ml de agua registrados.", size=12, color=theme.TEXT_PRIMARY)
                     ], spacing=6),
                     bgcolor=theme.SURFACE_CARD,
                     duration=2000
@@ -647,13 +702,9 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
             raw = water_input.value.strip()
             removed_val = 0
             if raw:
-                val = int(raw)
+                val = theme.parse_int(raw)
                 if val > 0:
-                    if water_ml - val < 0:
-                        db.add_water(-water_ml)
-                    else:
-                        db.add_water(-val)
-                    removed_val = val
+                    removed_val = db.subtract_water(val)
                     water_input.value = ""
             else:
                 deleted = db.delete_last_water_entry()
@@ -665,7 +716,7 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                 page.snack_bar = theme.create_snackbar(
                     content=ft.Row([
                         ft.Icon(ft.Icons.REMOVE_CIRCLE_OUTLINE_ROUNDED, color=theme.DANGER_LIGHT, size=16),
-                        ft.Text(f"Se restaron {removed_val} ml de agua.", size=12, color=theme.TEXT_PRIMARY)
+                        ft.Text(f"Se restaron {theme.fmt_int(removed_val)} ml de agua.", size=12, color=theme.TEXT_PRIMARY)
                     ], spacing=6),
                     bgcolor=theme.SURFACE_CARD,
                     duration=2000
@@ -701,7 +752,7 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                         ], spacing=6),
                         ft.Row([
                             water_ml_text,
-                            ft.Text(f"/ {water_target} ml", size=12, color=theme.TEXT_SECONDARY)
+                            water_target_text
                         ], spacing=4)
                     ], spacing=2)
                 ], spacing=10),
@@ -735,6 +786,306 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
     )
 
     # -------------------------------------------------------------
+    # 5. DIÁLOGO MODAL INTERACTIVO DE ACTIVIDAD Y MINUTOS EXACTOS
+    # -------------------------------------------------------------
+    def open_activity_dialog(e=None):
+        prof = db.get_profile()
+        w_kg = float(prof.get('weight', 70.0)) if prof else 70.0
+        
+        current_act = {"type": "caminata"}
+        
+        ACT_METS = {
+            "caminata": {"name": "Caminata", "met": analytics.MET_WALKING, "category": "walk", "icon": ft.Icons.DIRECTIONS_WALK_ROUNDED, "key": "walk_custom"},
+            "bici": {"name": "Bici", "met": analytics.MET_BIKE_MODERATE, "category": "cardio", "icon": ft.Icons.DIRECTIONS_BIKE_ROUNDED, "key": "bike_custom"},
+            "pesas": {"name": "Pesas", "met": analytics.MET_STRENGTH_TRAINING, "category": "strength", "icon": ft.Icons.FITNESS_CENTER_ROUNDED, "key": "weights_custom"}
+        }
+
+        preview_cals_text = ft.Text("+79 kcal", size=13, weight=ft.FontWeight.W_800, color=theme.PRIMARY_LIGHT)
+
+        minutes_input = ft.TextField(
+            value="15",
+            keyboard_type=ft.KeyboardType.NUMBER,
+            border=ft.InputBorder.NONE,
+            dense=True,
+            color=theme.TEXT_PRIMARY,
+            text_size=12.5,
+            content_padding=ft.Padding(left=4, top=0, right=4, bottom=0),
+            text_align=ft.TextAlign.CENTER,
+            suffix_text="min",
+            suffix_style=ft.TextStyle(size=11, color=theme.TEXT_MUTED)
+        )
+
+        minutes_box = ft.Container(
+            content=minutes_input,
+            width=86,
+            height=32,
+            bgcolor="#1E293B",
+            border=ft.border.all(1, "#334155"),
+            border_radius=8,
+            alignment=ft.Alignment(0, 0),
+            padding=0
+        )
+
+        def on_input_focus(e):
+            minutes_box.border = ft.border.all(1, theme.PRIMARY)
+            if getattr(minutes_box, "page", None):
+                minutes_box.update()
+
+        def on_input_blur(e):
+            minutes_box.border = ft.border.all(1, "#334155")
+            if getattr(minutes_box, "page", None):
+                minutes_box.update()
+
+        minutes_input.on_focus = on_input_focus
+        minutes_input.on_blur = on_input_blur
+
+        type_buttons_row = ft.Row(spacing=6)
+
+        def recalculate_preview(ev=None):
+            try:
+                raw = minutes_input.value.strip() if minutes_input.value else ""
+                mins = theme.parse_float(raw) if raw else 0
+                if mins > 0:
+                    info = ACT_METS[current_act["type"]]
+                    cals = analytics.calculate_met_calories(info["met"], w_kg, int(round(mins)))
+                    preview_cals_text.value = f"+{theme.fmt_int(cals)} kcal"
+                else:
+                    preview_cals_text.value = "—"
+            except Exception:
+                preview_cals_text.value = "—"
+            page.update()
+
+        minutes_input.on_change = recalculate_preview
+
+        def select_type(act_type):
+            current_act["type"] = act_type
+            render_type_buttons()
+            recalculate_preview()
+
+        def render_type_buttons():
+            type_buttons_row.controls.clear()
+            for k, info in ACT_METS.items():
+                is_sel = (current_act["type"] == k)
+                type_buttons_row.controls.append(
+                    ft.Container(
+                        content=ft.Row([
+                            ft.Icon(info["icon"], size=14, color=theme.PRIMARY_LIGHT if is_sel else theme.TEXT_MUTED),
+                            ft.Text(
+                                info["name"], 
+                                size=11, 
+                                weight=ft.FontWeight.W_600 if is_sel else ft.FontWeight.W_500, 
+                                color=theme.TEXT_PRIMARY if is_sel else theme.TEXT_MUTED,
+                                no_wrap=True
+                            )
+                        ], spacing=4, alignment=ft.MainAxisAlignment.CENTER, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                        padding=ft.Padding(left=0, top=7, right=0, bottom=7),
+                        border_radius=8,
+                        bgcolor=theme.PRIMARY_BG if is_sel else "#1E293B",
+                        border=ft.border.all(1, theme.PRIMARY if is_sel else "#334155"),
+                        on_click=lambda e, key=k: select_type(key),
+                        expand=True,
+                        alignment=ft.Alignment(0, 0)
+                    )
+                )
+
+        duration_label = ft.Container(
+            content=ft.Text("Duración en minutos:", size=11.5, color=theme.TEXT_SECONDARY, weight=ft.FontWeight.W_600),
+            height=32,
+            alignment=ft.Alignment(-1, 0)
+        )
+
+        duration_row = ft.Row([
+            duration_label,
+            minutes_box
+        ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+
+        preview_card = ft.Container(
+            content=ft.Row([
+                ft.Icon(ft.Icons.BOLT_ROUNDED, size=15, color=theme.PRIMARY_LIGHT),
+                ft.Text("Gasto estimado:", size=11.5, color=theme.TEXT_SECONDARY),
+                preview_cals_text
+            ], alignment=ft.MainAxisAlignment.CENTER, spacing=6),
+            padding=ft.Padding(left=10, top=7, right=10, bottom=7),
+            bgcolor="#1E293B",
+            border_radius=8,
+            border=ft.border.all(1, "#334155")
+        )
+
+        dialog_activity_items = ft.Column(spacing=4)
+        dialog_activity_container = ft.Container()
+        dialog_burned_badge = theme.badge("0 kcal", icon=ft.Icons.BOLT_ROUNDED, bg_color=theme.PRIMARY_BG, text_color=theme.PRIMARY_LIGHT, font_size=10.5)
+
+        def update_dialog_activities():
+            dialog_activity_items.controls.clear()
+            acts = db.get_activities_today()
+            total_burned = sum(a['calories_burned'] for a in acts)
+            dialog_burned_badge.content.controls[1].value = f"+{theme.fmt_int(total_burned)} kcal hoy"
+            
+            if not acts:
+                dialog_activity_items.controls.append(
+                    ft.Container(
+                        content=ft.Text("No hay actividades registradas hoy.", size=10.5, color=theme.TEXT_MUTED),
+                        padding=ft.Padding(4, 4, 4, 4)
+                    )
+                )
+            else:
+                for a in acts:
+                    act_id = a['id']
+                    icon_c = ft.Icons.DIRECTIONS_WALK_ROUNDED if a.get('category') == 'walk' else (ft.Icons.DIRECTIONS_BIKE_ROUNDED if a.get('category') == 'cardio' else ft.Icons.FITNESS_CENTER_ROUNDED)
+                    
+                    def make_del_h(target_id):
+                        def on_del(ev):
+                            db.delete_activity(target_id)
+                            update_dialog_activities()
+                            update_water_ui()
+                            page.snack_bar = theme.create_snackbar(
+                                content=ft.Row([
+                                    ft.Icon(ft.Icons.DELETE_SWEEP_ROUNDED, color=theme.DANGER_LIGHT, size=16),
+                                    ft.Text("Actividad eliminada.", size=12, color=theme.TEXT_PRIMARY)
+                                ], spacing=6),
+                                bgcolor=theme.SURFACE_CARD,
+                                duration=1500
+                            )
+                            page.snack_bar.open = True
+                            page.update()
+                        return on_del
+                        
+                    dialog_activity_items.controls.append(
+                        ft.Container(
+                            content=ft.Row([
+                                ft.Row([
+                                    ft.Icon(icon_c, size=15, color=theme.PRIMARY_LIGHT),
+                                    ft.Column([
+                                        ft.Text(a['activity_name'], size=11, weight=ft.FontWeight.W_600, color=theme.TEXT_PRIMARY, no_wrap=True, overflow=ft.TextOverflow.ELLIPSIS),
+                                        ft.Text(f"{theme.fmt_int(a['duration_min'])} min  •  +{theme.fmt_int(a['calories_burned'])} kcal", size=9.5, color=theme.TEXT_MUTED)
+                                    ], spacing=1, expand=True)
+                                ], spacing=8, expand=True),
+                                ft.IconButton(
+                                    ft.Icons.DELETE_OUTLINE_ROUNDED,
+                                    icon_size=15,
+                                    icon_color=theme.DANGER_LIGHT,
+                                    tooltip="Eliminar",
+                                    width=26,
+                                    height=26,
+                                    padding=0,
+                                    on_click=make_del_h(act_id)
+                                )
+                            ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                            padding=ft.Padding(left=10, top=5, right=6, bottom=5),
+                            bgcolor="#1E293B",
+                            border_radius=8,
+                            border=ft.border.all(1, "#334155")
+                        )
+                    )
+            
+            if len(acts) > 3:
+                dialog_activity_container.height = 135
+                dialog_activity_container.content = ft.Column([dialog_activity_items], scroll=ft.ScrollMode.ADAPTIVE)
+            else:
+                dialog_activity_container.height = None
+                dialog_activity_container.content = dialog_activity_items
+
+            page.update()
+
+        def save_activity(ev=None):
+            try:
+                raw = minutes_input.value.strip() if minutes_input.value else ""
+                val_m = theme.parse_int(raw)
+                if val_m <= 0:
+                    minutes_input.error_text = "Inválido"
+                    page.update()
+                    return
+                minutes_input.error_text = None
+                info = ACT_METS[current_act["type"]]
+                cals = analytics.calculate_met_calories(info["met"], w_kg, val_m)
+                pid = db.get_active_profile_id()
+                act_name = f"{info['name']} ({theme.fmt_int(val_m)} min)"
+                
+                db.add_activity(pid, info["key"], act_name, val_m, cals, category=info["category"])
+                update_dialog_activities()
+                update_water_ui()
+                page.snack_bar = theme.create_snackbar(
+                    content=ft.Row([
+                        ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED, color=theme.PRIMARY_LIGHT, size=16),
+                        ft.Text(f"+{theme.fmt_int(cals)} kcal ({act_name}) guardadas.", size=12, color=theme.TEXT_PRIMARY)
+                    ], spacing=6),
+                    bgcolor=theme.SURFACE_CARD,
+                    duration=2000
+                )
+                page.snack_bar.open = True
+                page.update()
+            except Exception:
+                minutes_input.error_text = "Inválido"
+                page.update()
+
+        render_type_buttons()
+        recalculate_preview()
+
+        def close_dialog(ev=None):
+            if hasattr(page, "close"):
+                page.close(dlg)
+            else:
+                dlg.open = False
+                page.update()
+
+        btn_save = ft.ElevatedButton(
+            "Guardar Actividad",
+            icon=ft.Icons.CHECK_ROUNDED,
+            on_click=save_activity,
+            style=ft.ButtonStyle(
+                color="#FFFFFF",
+                bgcolor={
+                    ft.ControlState.DEFAULT: theme.PRIMARY,
+                    ft.ControlState.HOVERED: theme.PRIMARY_DARK,
+                },
+                shape=ft.RoundedRectangleBorder(radius=10),
+                padding=ft.Padding(left=16, top=8, right=16, bottom=8)
+            ),
+            height=38,
+            width=float('inf')
+        )
+
+        dlg = ft.AlertDialog(
+            modal=False,
+            title=ft.Row([
+                ft.Icon(ft.Icons.DIRECTIONS_RUN_ROUNDED, color=theme.PRIMARY_LIGHT, size=18),
+                ft.Text("Registrar Actividad", size=15, weight=ft.FontWeight.W_700, color=theme.TEXT_PRIMARY, expand=True)
+            ], spacing=6),
+            content=ft.Container(
+                content=ft.Column([
+                    ft.Text("Tipo de actividad:", size=10.5, weight=ft.FontWeight.W_600, color=theme.TEXT_SECONDARY),
+                    type_buttons_row,
+                    duration_row,
+                    preview_card,
+                    btn_save,
+                    ft.Divider(color="#334155", height=12),
+                    ft.Row([
+                        ft.Text("Actividades registradas hoy:", size=10.5, weight=ft.FontWeight.W_600, color=theme.TEXT_SECONDARY),
+                        dialog_burned_badge
+                    ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    dialog_activity_container
+                ], spacing=6, tight=True),
+                width=335
+            ),
+            actions=[
+                ft.TextButton("Listo / Cerrar", on_click=close_dialog, style=ft.ButtonStyle(color=theme.TEXT_SECONDARY))
+            ],
+            actions_alignment=ft.MainAxisAlignment.END,
+            bgcolor=theme.SURFACE_CARD,
+            shape=ft.RoundedRectangleBorder(radius=14)
+        )
+
+        if hasattr(page, "open"):
+            page.open(dlg)
+        else:
+            if dlg not in page.overlay:
+                page.overlay.append(dlg)
+            dlg.open = True
+            page.update()
+
+        update_dialog_activities()
+
+    # -------------------------------------------------------------
     # 6. CONTENEDOR PRINCIPAL
     # -------------------------------------------------------------
     header_bar = ft.Row([
@@ -758,18 +1109,33 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                     style=ft.ButtonStyle(shape=ft.RoundedRectangleBorder(radius=12))
                 )
             ], spacing=6),
-            theme.fade_scroll_horizontal(filter_chips_row),
-            ft.Container(content=results_list, height=270)
+            filter_chips_container,
+            catalog_list_container
         ], spacing=8),
         **theme.get_card_style(padding=14)
+    )
+
+    btn_add_activity = ft.Container(
+        content=ft.Text(
+            "+ Actividad",
+            size=12,
+            weight=ft.FontWeight.W_600,
+            color="#94A3B8"
+        ),
+        bgcolor="#1E293B",
+        border=ft.border.all(1, "#334155"),
+        border_radius=8,
+        padding=ft.Padding(left=10, top=5, right=10, bottom=5),
+        on_click=open_activity_dialog,
+        animate=theme.STANDARD_ANIMATION,
     )
 
     diary_card = ft.Container(
         content=ft.Column([
             ft.Row([
                 theme.subheader_text("Registros de Hoy"),
-                ft.Icon(ft.Icons.CALENDAR_TODAY_ROUNDED, size=16, color=theme.TEXT_SECONDARY)
-            ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+                btn_add_activity
+            ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             ft.Container(content=diary_list, height=220)
         ], spacing=8),
         **theme.get_card_style(padding=14)
@@ -779,7 +1145,7 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
         header_bar,
         search_card,
         water_card,
-        diary_card
+        diary_card,
     ], expand=True, spacing=6, scroll=ft.ScrollMode.HIDDEN)
 
     if scroll_target == "hydration":
@@ -796,5 +1162,7 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
             except Exception:
                 pass
         threading.Thread(target=do_scroll, daemon=True).start()
+    elif scroll_target == "activities":
+        open_activity_dialog()
 
     return main_column
