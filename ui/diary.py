@@ -22,7 +22,7 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
     # -------------------------------------------------------------
     # 1. RENDERIZADO DEL DIARIO DE HOY (AGRUPADO POR COMIDAS)
     # -------------------------------------------------------------
-    def render_diary():
+    def render_diary(do_update=True):
         entries = db.get_diary_entries()
         diary_list.controls.clear()
         
@@ -38,7 +38,8 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                     alignment=ft.Alignment(0, 0)
                 )
             )
-            page.update()
+            if do_update:
+                page.update()
             return
             
         grouped = {
@@ -77,11 +78,15 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
             # Tarjetas de alimentos consumidos (Layout de 2 niveles desahogado)
             for e in items:
                 food_name_lower = e['food_name'].lower()
-                is_portion_unit = "porción" in food_name_lower or "porciones" in food_name_lower
-                is_liquid = any(w in food_name_lower for w in ['aceite', 'leche', 'yogur', 'salsa', 'jugo', 'agua', 'miel', 'crema'])
+                f_ref = db.get_food_by_id(e.get('food_id'))
+                is_recipe_entry = (f_ref is not None and f_ref.get('is_recipe', 0) == 1)
+                is_portion_unit = is_recipe_entry or ("porción" in food_name_lower or "porciones" in food_name_lower)
+                is_liquid = (not is_portion_unit) and any(w in food_name_lower for w in ['aceite', 'leche', 'yogur', 'salsa', 'jugo', 'agua', 'miel', 'crema'])
                 
                 if is_portion_unit:
-                    amount_str = f"{theme.fmt_dec(e['amount_g'] / 100.0, 2, strip_zeros=True)} porción"
+                    portions_val = e['amount_g'] / 100.0
+                    unit_word = "porción" if abs(portions_val - 1.0) < 1e-6 else "porciones"
+                    amount_str = f"{theme.fmt_dec(portions_val, 2, strip_zeros=True)} {unit_word}"
                 elif is_liquid:
                     amount_str = f"{theme.fmt_dec(e['amount_g'], 1, strip_zeros=True)} ml"
                 else:
@@ -130,11 +135,11 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                         bgcolor=theme.SURFACE_VARIANT,
                         border_radius=12,
                         border=ft.border.all(1, theme.SURFACE_BORDER),
-                        animate=theme.STANDARD_ANIMATION,
                     )
                 )
         diary_list.controls.append(ft.Container(height=24))
-        page.update()
+        if do_update:
+            page.update()
 
     def delete_entry(entry_id):
         db.delete_diary_entry(entry_id)
@@ -155,7 +160,7 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
     # -------------------------------------------------------------
     # 2. BÚSQUEDA Y FILTRADO CON CATÁLOGO COMPLETO
     # -------------------------------------------------------------
-    def search_click(e=None):
+    def search_click(e=None, do_update=True):
         query = (search_input.value or "").strip()
         results = db.search_foods(query=query, limit=100, filter_type=current_filter)
             
@@ -188,7 +193,8 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                     alignment=ft.Alignment(0, 0)
                 )
             )
-            page.update()
+            if do_update:
+                page.update()
             return
             
         for f in results:
@@ -230,7 +236,6 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                                     border_radius=8,
                                     padding=ft.Padding(left=8, top=6, right=10, bottom=6),
                                     on_click=lambda ev, f_data=f: open_add_dialog(f_data),
-                                    animate=theme.STANDARD_ANIMATION,
                                 )
                             ], spacing=2)
                         ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN, vertical_alignment=ft.CrossAxisAlignment.CENTER),
@@ -258,7 +263,6 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
                     bgcolor=theme.SURFACE_VARIANT,
                     border_radius=12,
                     border=ft.border.all(1, theme.SURFACE_BORDER_ACTIVE if is_regional else theme.SURFACE_BORDER),
-                    animate=theme.STANDARD_ANIMATION,
                 )
             )
         results_list.controls.append(ft.Container(height=24))
@@ -267,7 +271,8 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
             results_list._fade_bottom_mask.opacity = 1.0 if len(results) > 2 else 0.0
             results_list._fade_top_mask.update()
             results_list._fade_bottom_mask.update()
-        page.update()
+        if do_update:
+            page.update()
 
     def toggle_fav(food_id, is_favorite):
         db.toggle_favorite(food_id, 0 if is_favorite else 1)
@@ -622,9 +627,9 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
     search_input.on_change = search_click
     search_input.on_submit = search_click
     
-    # Carga inicial inmediata de los 20 alimentos más relevantes
-    search_click(None)
-    render_diary()
+    # Carga inicial inmediata de los alimentos más relevantes sin render redundante
+    search_click(None, do_update=False)
+    render_diary(do_update=False)
 
     # -------------------------------------------------------------
     # 5. WIDGET DE HIDRATACIÓN (REGISTRO EN DIARIO)
@@ -931,7 +936,14 @@ def get_diary_view(page: ft.Page, navigate_back, scroll_target=None):
             else:
                 for a in acts:
                     act_id = a['id']
-                    icon_c = ft.Icons.DIRECTIONS_WALK_ROUNDED if a.get('category') == 'walk' else (ft.Icons.DIRECTIONS_BIKE_ROUNDED if a.get('category') == 'cardio' else ft.Icons.FITNESS_CENTER_ROUNDED)
+                    cat_a = a.get('category', '')
+                    atype_a = (a.get('activity_type') or '').lower()
+                    if cat_a == 'walk' or 'walk' in atype_a:
+                        icon_c = ft.Icons.DIRECTIONS_WALK_ROUNDED
+                    elif cat_a == 'cardio' or 'bike' in atype_a:
+                        icon_c = ft.Icons.DIRECTIONS_BIKE_ROUNDED
+                    else:
+                        icon_c = ft.Icons.FITNESS_CENTER_ROUNDED
                     
                     def make_del_h(target_id):
                         def on_del(ev):

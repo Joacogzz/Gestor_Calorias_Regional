@@ -16,8 +16,14 @@ def get_history_view(page: ft.Page, refresh_history):
             **theme.get_card_style(padding=24)
         )
 
-    target_cal = profile.get('target_calories', 2000)
-    water_target = profile.get('water_goal', 2000)
+    pid = profile.get('id')
+    try:
+        plateau_cut = int(db.get_setting(f"plateau_cut_{pid}", "0")) if pid else 0
+    except Exception:
+        plateau_cut = 0
+    target_cal = int(profile.get('target_calories', 2000) - plateau_cut)
+    manual_extra_kcal = sum(a.get('calories_burned', 0) for a in db.get_activities_today() if a.get('category') != 'preset')
+    water_target = int(round(profile.get('water_goal', 2000) + manual_extra_kcal))
     history_data = db.get_historical_summary()
 
 
@@ -484,8 +490,9 @@ def get_history_view(page: ft.Page, refresh_history):
             page.snack_bar.open = True
             page.update()
             return
-        import csv
-        filename = "historial_calorias.csv"
+        import csv, os
+        storage_dir = os.environ.get("FLET_APP_STORAGE_DATA")
+        filename = os.path.join(storage_dir, "historial_calorias.csv") if storage_dir else "historial_calorias.csv"
         try:
             with open(filename, 'w', newline='', encoding='utf-8') as f:
                 writer = csv.writer(f)
@@ -495,7 +502,7 @@ def get_history_view(page: ft.Page, refresh_history):
             page.snack_bar = theme.create_snackbar(
                 content=ft.Row([
                     ft.Icon(ft.Icons.DOWNLOAD_DONE_ROUNDED, color=theme.PRIMARY_LIGHT, size=18),
-                    ft.Text(f"Exportado correctamente ({filename})", size=13, color=theme.TEXT_PRIMARY)
+                    ft.Text(f"Exportado correctamente ({os.path.basename(filename)})", size=13, color=theme.TEXT_PRIMARY)
                 ], spacing=8),
                 bgcolor=theme.SURFACE_CARD,
                 duration=3000
@@ -503,7 +510,13 @@ def get_history_view(page: ft.Page, refresh_history):
             page.snack_bar.open = True
             page.update()
         except Exception:
-            pass
+            page.snack_bar = theme.create_snackbar(
+                content=ft.Text("No se pudo guardar el archivo CSV.", size=13, color=theme.TEXT_PRIMARY),
+                bgcolor=theme.DANGER_BG,
+                duration=3000
+            )
+            page.snack_bar.open = True
+            page.update()
 
     header = ft.Column([
         ft.Column([

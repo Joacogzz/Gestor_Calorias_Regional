@@ -55,7 +55,7 @@ TEXT_SECONDARY = "#94A3B8"      # Slate 400
 TEXT_MUTED = "#64748B"          # Slate 500
 
 # Animación Estándar para Micro-interacciones
-STANDARD_ANIMATION = ft.Animation(duration=200, curve=ft.AnimationCurve.EASE_OUT)
+STANDARD_ANIMATION = ft.Animation(duration=150, curve=ft.AnimationCurve.EASE_OUT)
 
 # =====================================================================
 # ESTILOS DE COMPONENTES REUTILIZABLES

@@ -283,17 +283,13 @@ def calculate_water_goal(
     bk_min = max(0, int(bike_min or 0))
     extra_kcal = max(0.0, float(extra_burned_kcal or 0.0))
 
-    if w_min > 0 or wk_min > 0 or bk_min > 0:
-        activity_adj = float(w_min * 8 + wk_min * 5 + bk_min * 10)
+    act_str = str(activity_level or "")
+    if act_str in WATER_ACTIVITY_ADDITIONS:
+        base_activity_adj = float(WATER_ACTIVITY_ADDITIONS[act_str])
     else:
-        act_str = str(activity_level or "")
-        if act_str in WATER_ACTIVITY_ADDITIONS:
-            activity_adj = float(WATER_ACTIVITY_ADDITIONS[act_str])
-        elif "tipo de día" in act_str.lower() or "protocolo" in act_str.lower():
-            activity_adj = 0.0 if extra_kcal > 0 else 500.0
-        else:
-            activity_adj = 500.0
+        base_activity_adj = 500.0
 
+    training_adj = float(w_min * 7 + wk_min * 4 + bk_min * 9)
     extra_adj = extra_kcal * 1.0
 
     goal_low = str(goal or "").lower()
@@ -304,7 +300,7 @@ def calculate_water_goal(
     else:
         goal_adj = 0.0
 
-    total = base_ml + sex_adj + height_adj + age_adj + activity_adj + extra_adj + goal_adj
+    total = base_ml + sex_adj + height_adj + age_adj + base_activity_adj + training_adj + extra_adj + goal_adj
     return max(1500, int(round(total)))
 
 # -----------------------------------------------------------------------------

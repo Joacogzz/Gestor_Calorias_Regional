@@ -65,7 +65,7 @@ def get_recipes_view(page: ft.Page):
     portion_cal_val = ft.Text("0 kcal", size=17, weight=ft.FontWeight.W_800, color=theme.PRIMARY_LIGHT)
     portion_macros_val = ft.Text("P: 0g • C: 0g • G: 0g", size=10.5, color=theme.PRIMARY_LIGHT)
 
-    def update_totals(e=None):
+    def update_totals(e=None, do_update=True):
         total_cal = 0
         total_prot = 0
         total_carb = 0
@@ -89,7 +89,8 @@ def get_recipes_view(page: ft.Page):
         
         portion_cal_val.value = f"{theme.fmt_int(total_cal / p)} kcal"
         portion_macros_val.value = f"P: {theme.fmt_int(total_prot / p)}g • C: {theme.fmt_int(total_carb / p)}g • G: {theme.fmt_int(total_fat / p)}g"
-        page.update()
+        if do_update:
+            page.update()
 
     portions_input.on_change = update_totals
 
@@ -134,7 +135,7 @@ def get_recipes_view(page: ft.Page):
     # -------------------------------------------------------------
     # 2. LISTA DE INGREDIENTES CON DETALLE DE MERMA
     # -------------------------------------------------------------
-    def render_ingredients():
+    def render_ingredients(do_update=True):
         ingredients_list.controls.clear()
         if not current_ingredients:
             if hasattr(ingredients_list, "_fade_top_mask"):
@@ -205,11 +206,12 @@ def get_recipes_view(page: ft.Page):
                 if getattr(ingredients_list._fade_top_mask, "page", None):
                     ingredients_list._fade_top_mask.update()
                     ingredients_list._fade_bottom_mask.update()
-        update_totals()
-        try:
-            page.update()
-        except Exception:
-            pass
+        update_totals(do_update=False)
+        if do_update:
+            try:
+                page.update()
+            except Exception:
+                pass
 
     def remove_ingredient(idx):
         current_ingredients.pop(idx)
@@ -218,7 +220,7 @@ def get_recipes_view(page: ft.Page):
     # -------------------------------------------------------------
     # 3. BÚSQUEDA DE INGREDIENTES OPTIMIZADA
     # -------------------------------------------------------------
-    def search_click(e=None):
+    def search_click(e=None, do_update=True):
         query = (search_input.value or "").strip()
         results = db.search_foods(query=query, limit=100, filter_type="INGREDIENTS")
         results_list.controls.clear()
@@ -236,7 +238,8 @@ def get_recipes_view(page: ft.Page):
                     padding=10
                 )
             )
-            page.update()
+            if do_update:
+                page.update()
             return
             
         for f in results:
@@ -264,7 +267,6 @@ def get_recipes_view(page: ft.Page):
                     border_radius=10,
                     bgcolor=theme.SURFACE_VARIANT,
                     border=ft.border.all(1, theme.SURFACE_BORDER),
-                    animate=theme.STANDARD_ANIMATION,
                 )
             )
         results_list.controls.append(ft.Container(height=16))
@@ -273,7 +275,8 @@ def get_recipes_view(page: ft.Page):
             results_list._fade_bottom_mask.opacity = 1.0 if len(results) > 2 else 0.0
             results_list._fade_top_mask.update()
             results_list._fade_bottom_mask.update()
-        page.update()
+        if do_update:
+            page.update()
 
     search_input.on_submit = search_click
 
@@ -474,7 +477,7 @@ def get_recipes_view(page: ft.Page):
     # -------------------------------------------------------------
     # 4. MIS RECETAS CREADAS
     # -------------------------------------------------------------
-    def render_my_recipes():
+    def render_my_recipes(do_update=True):
         my_recipes_list.controls.clear()
         recipes = db.get_recipes()
         if not recipes:
@@ -494,7 +497,8 @@ def get_recipes_view(page: ft.Page):
                     alignment=ft.Alignment(0, 0)
                 )
             )
-            page.update()
+            if do_update:
+                page.update()
             return
             
         for r in recipes:
@@ -539,7 +543,8 @@ def get_recipes_view(page: ft.Page):
             my_recipes_list._fade_bottom_mask.opacity = 1.0 if len(recipes) > 2 else 0.0
             my_recipes_list._fade_top_mask.update()
             my_recipes_list._fade_bottom_mask.update()
-        page.update()
+        if do_update:
+            page.update()
         
     def delete_recipe_click(recipe_id):
         db.delete_recipe(recipe_id)
@@ -549,11 +554,11 @@ def get_recipes_view(page: ft.Page):
         page.snack_bar.open = True
         page.update()
 
-    render_ingredients()
-    render_my_recipes()
+    render_ingredients(do_update=False)
+    render_my_recipes(do_update=False)
     search_input.on_change = search_click
     search_input.on_submit = search_click
-    search_click(None)
+    search_click(None, do_update=False)
 
     # Banner informativo de merma
     merma_info_card = ft.Container(
@@ -626,7 +631,7 @@ def get_recipes_view(page: ft.Page):
         expand=True
     )
 
-    def render_custom_foods():
+    def render_custom_foods(do_update=True):
         custom_foods_list.controls.clear()
         foods = db.get_custom_foods()
         if not foods:
@@ -646,7 +651,8 @@ def get_recipes_view(page: ft.Page):
                     alignment=ft.Alignment(0, 0)
                 )
             )
-            page.update()
+            if do_update:
+                page.update()
             return
             
         for f in foods:
@@ -697,12 +703,13 @@ def get_recipes_view(page: ft.Page):
             custom_foods_list._fade_bottom_mask.opacity = 1.0 if len(foods) > 2 else 0.0
             custom_foods_list._fade_top_mask.update()
             custom_foods_list._fade_bottom_mask.update()
-        page.update()
+        if do_update:
+            page.update()
 
     def delete_food_click(food_id):
         db.delete_custom_food(food_id)
-        render_custom_foods()
-        search_click(None)
+        render_custom_foods(do_update=False)
+        search_click(None, do_update=False)
         page.snack_bar = theme.create_snackbar(ft.Text("Alimento eliminado."), bgcolor=theme.SURFACE_CARD)
         page.snack_bar.open = True
         page.update()
@@ -744,8 +751,8 @@ def get_recipes_view(page: ft.Page):
                     db.add_custom_food(food_name, cal_val, prot_val, carb_val, fat_val)
                     msg = "Alimento creado con éxito."
                 close_dlg()
-                render_custom_foods()
-                search_click(None)
+                render_custom_foods(do_update=False)
+                search_click(None, do_update=False)
                 page.snack_bar = theme.create_snackbar(ft.Text(msg), bgcolor=theme.SURFACE_CARD)
                 page.snack_bar.open = True
                 page.update()
@@ -789,7 +796,7 @@ def get_recipes_view(page: ft.Page):
         ),
     ], expand=True)
 
-    render_custom_foods()
+    render_custom_foods(do_update=False)
 
     # -------------------------------------------------------------
     # 6. SELECTOR SEGMENTADO DE PESTAÑAS (TABS)
@@ -857,9 +864,9 @@ def get_recipes_view(page: ft.Page):
     ], expand=True, spacing=4)
 
     def refresh_catalog():
-        search_click(None)
-        render_my_recipes()
-        render_custom_foods()
+        search_click(None, do_update=False)
+        render_my_recipes(do_update=False)
+        render_custom_foods(do_update=False)
 
     view._refresh_catalog = refresh_catalog
     return view

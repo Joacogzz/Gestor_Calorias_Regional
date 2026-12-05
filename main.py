@@ -50,9 +50,6 @@ def main(page: ft.Page):
         page.window_resizable = True
 
     page.padding = 0
-    page.fonts = {
-        "Inter": "https://raw.githubusercontent.com/rsms/inter/master/docs/font-files/Inter-Regular.woff2"
-    }
     scrollbar_cfg = ft.ScrollbarTheme(
         thumb_visibility=False,
         track_visibility=False,
@@ -62,13 +59,11 @@ def main(page: ft.Page):
     )
     page.theme = ft.Theme(
         color_scheme_seed=theme.PRIMARY,
-        font_family="Inter",
         visual_density=ft.VisualDensity.STANDARD,
         scrollbar_theme=scrollbar_cfg,
     )
     page.dark_theme = ft.Theme(
         color_scheme_seed=theme.PRIMARY,
-        font_family="Inter",
         visual_density=ft.VisualDensity.STANDARD,
         scrollbar_theme=scrollbar_cfg,
     )
@@ -325,31 +320,20 @@ def main(page: ft.Page):
     # Verificar si existe perfil
     active_profile = db.get_profile()
     if active_profile:
-        page.add(main_layout)
-        main_layout.visible = True
-        show_dashboard()
-        page.update()
-        
-        async def animate_main(e=None):
-            import asyncio
-            await asyncio.sleep(0.05)
-            main_layout.opacity = 1
-            page.update()
-            
-        page.run_task(animate_main)
-        
-        # Saludo no bloqueante sobrio
         user_name = active_profile.get('name', 'Usuario')
+        main_layout.visible = True
+        main_layout.opacity = 1
+        page.add(main_layout)
         page.snack_bar = theme.create_snackbar(
             content=ft.Row([
                 ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED, color=theme.PRIMARY_LIGHT, size=18),
                 ft.Text(f"Bienvenido de nuevo, {user_name}", size=13, weight=ft.FontWeight.W_600, color=theme.TEXT_PRIMARY)
             ], spacing=8),
             bgcolor=theme.SURFACE_CARD,
-            duration=2500
+            duration=2000
         )
         page.snack_bar.open = True
-        page.update()
+        show_dashboard()
     else:
         show_onboarding()
 

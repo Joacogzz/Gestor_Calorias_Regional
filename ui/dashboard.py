@@ -3,8 +3,8 @@ import database as db
 from ui import theme
 
 def get_dashboard_view(page: ft.Page, navigate_to_diary, refresh_dashboard, on_navigate_profile=None):
-    profile = db.get_profile()
-    if not profile:
+    bundle = db.get_dashboard_bundle()
+    if not bundle:
         return ft.Container(
             content=ft.Column([
                 ft.Icon(ft.Icons.ACCOUNT_CIRCLE_ROUNDED, size=60, color=theme.PRIMARY),
@@ -15,19 +15,16 @@ def get_dashboard_view(page: ft.Page, navigate_to_diary, refresh_dashboard, on_n
             **theme.get_card_style(padding=30)
         )
 
+    profile = bundle['profile']
     pid = profile['id']
-
-    try:
-        plateau_cut = int(db.get_setting(f"plateau_cut_{pid}", "0"))
-    except Exception:
-        plateau_cut = 0
+    plateau_cut = bundle['plateau_cut']
 
     # -------------------------------------------------------------
     # 1. METAS DEL TIPO DE DÍA CONFIGURADO (DINÁMICO CRUD)
     # -------------------------------------------------------------
-    presets_list = db.get_day_presets_list()
+    presets_list = bundle['presets_list']
     presets_dict = {p['day_key']: p for p in presets_list}
-    current_day_type = db.get_current_day_type(pid)
+    current_day_type = bundle['current_day_type']
     
     option_labels = {}
     dropdown_options = []
@@ -36,43 +33,50 @@ def get_dashboard_view(page: ft.Page, navigate_to_diary, refresh_dashboard, on_n
         selected_value = "NONE"
         dropdown_options.append(ft.dropdown.Option("NONE", "+ Configurar Tipos de Día en Perfil"))
         option_labels["NONE"] = "Sin tipos de día"
-        target_cal = int(profile.get('target_calories', 2000) - plateau_cut)
+        target_cal = max(1000, int(profile.get('target_calories', 2000) - plateau_cut)) if plateau_cut > 0 else int(profile.get('target_calories', 2000))
         t_prot = profile.get('target_protein', 150)
         t_fat = profile.get('target_fat', 60)
-        t_carb = profile.get('target_carbs', 200)
+        if plateau_cut > 0:
+            t_carb = max(0, int(round((target_cal - (t_prot * 4 + t_fat * 9)) / 4.0)))
+        else:
+            t_carb = profile.get('target_carbs', 200)
     else:
-        if not current_day_type or current_day_type not in presets_dict:
-            current_day_type = presets_list[0]['day_key']
+        raw_dt_setting = db.get_setting(f"day_type_{pid}_{db.get_today_date()}")
+        if not raw_dt_setting or raw_dt_setting not in presets_dict:
             db.set_day_type_preset(pid, current_day_type)
+            profile = db.get_profile(pid) or profile
         selected_value = current_day_type
         current_preset = presets_dict[selected_value]
         
-        target_cal = int(current_preset.get('target_calories', 2500) - plateau_cut)
+        target_cal = max(1000, int(current_preset.get('target_calories', 2500) - plateau_cut)) if plateau_cut > 0 else int(current_preset.get('target_calories', 2500))
         t_prot = current_preset.get('protein_g', 155)
         t_fat = current_preset.get('fat_g', 70)
-        t_carb = current_preset.get('carbs_g', max(0, int((target_cal - (t_prot * 4 + t_fat * 9)) / 4.0)))
+        if plateau_cut > 0:
+            t_carb = max(0, int(round((target_cal - (t_prot * 4 + t_fat * 9)) / 4.0)))
+        else:
+            t_carb = current_preset.get('carbs_g', max(0, int(round((target_cal - (t_prot * 4 + t_fat * 9)) / 4.0))))
 
         for p in presets_list:
             name_str = p.get('name') or p.get('short_name', p['day_key'])
-            cal_str = p.get('target_calories', 2500)
+            raw_cal = p.get('target_calories', 2500)
+            cal_str = max(1000, int(raw_cal - plateau_cut)) if plateau_cut > 0 else int(raw_cal)
             lbl = f"{name_str} | {theme.fmt_int(cal_str)} kcal"
             option_labels[p['day_key']] = lbl
             dropdown_options.append(ft.dropdown.Option(p['day_key'], lbl))
 
-    entries = db.get_diary_entries()
-    total_cal = sum(e['calories'] for e in entries)
-    total_prot = sum(e['protein'] for e in entries)
-    total_carb = sum(e['carbs'] for e in entries)
-    total_fat = sum(e['fat'] for e in entries)
+    total_cal = bundle['total_cal']
+    total_prot = bundle['total_prot']
+    total_carb = bundle['total_carb']
+    total_fat = bundle['total_fat']
     
     remaining_cal = int(target_cal - total_cal)
     is_over_cal = total_cal > target_cal
     cal_progress = min(total_cal / target_cal, 1.0) if target_cal > 0 else 0
     cal_color = theme.DANGER if is_over_cal else theme.PRIMARY
 
-    water_ml = db.get_water_today()
-    manual_extra_kcal = sum(a.get('calories_burned', 0) for a in db.get_activities_today() if a.get('category') != 'preset')
-    water_target = int(profile.get('water_goal', 2000) + manual_extra_kcal)
+    water_ml = bundle['water_ml']
+    manual_extra_kcal = bundle['manual_extra_kcal']
+    water_target = int(round(profile.get('water_goal', 2000) + manual_extra_kcal))
     water_progress = min(water_ml / water_target, 1.0) if water_target > 0 else 0
     water_pct = int(water_progress * 100)
 
@@ -226,7 +230,7 @@ def get_dashboard_view(page: ft.Page, navigate_to_diary, refresh_dashboard, on_n
         if not preset_cfg:
             return
             
-        new_target_cal = int(preset_cfg['target_calories'] - plateau_cut)
+        new_target_cal = max(1000, int(preset_cfg['target_calories'] - plateau_cut)) if plateau_cut > 0 else int(preset_cfg['target_calories'])
 
         new_entries = db.get_diary_entries()
         new_total_cal = sum(x['calories'] for x in new_entries)
@@ -241,7 +245,10 @@ def get_dashboard_view(page: ft.Page, navigate_to_diary, refresh_dashboard, on_n
 
         new_t_prot = preset_cfg.get('protein_g', 155)
         new_t_fat = preset_cfg.get('fat_g', 70)
-        new_t_carb = preset_cfg.get('carbs_g', max(0, int((new_target_cal - (new_t_prot * 4 + new_t_fat * 9)) / 4.0)))
+        if plateau_cut > 0:
+            new_t_carb = max(0, int(round((new_target_cal - (new_t_prot * 4 + new_t_fat * 9)) / 4.0)))
+        else:
+            new_t_carb = preset_cfg.get('carbs_g', max(0, int(round((new_target_cal - (new_t_prot * 4 + new_t_fat * 9)) / 4.0))))
 
         # 3. Actualización in-place de propiedades (cero recreación de controles)
         ring_progress_control.value = new_progress
@@ -259,9 +266,11 @@ def get_dashboard_view(page: ft.Page, navigate_to_diary, refresh_dashboard, on_n
         macro_carb_item['update'](new_total_carb, new_t_carb)
         macro_fat_item['update'](new_total_fat, new_t_fat)
 
-        # Actualizar meta de hidratación reactivamente según actividad del tipo de día
+        # Actualizar meta de hidratación reactivamente según actividad del tipo de día + actividades manuales
         updated_prof = db.get_profile(pid)
-        new_water_target = int(updated_prof.get('water_goal', water_target)) if updated_prof else water_target
+        cur_manual_extra = sum(a.get('calories_burned', 0) for a in db.get_activities_today() if a.get('category') != 'preset')
+        base_water_goal = updated_prof.get('water_goal', water_target) if updated_prof else water_target
+        new_water_target = int(round(base_water_goal + cur_manual_extra))
         new_water_progress = min(water_ml / new_water_target, 1.0) if new_water_target > 0 else 0
         new_water_pct = int(new_water_progress * 100)
         water_target_text.value = f"/ {theme.fmt_int(new_water_target)} ml"

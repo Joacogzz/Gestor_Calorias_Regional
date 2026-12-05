@@ -2,11 +2,26 @@ import os
 import sqlite3
 import datetime
 
-DB_PATH = 'calorias.db'
+def _default_db_path():
+    storage_dir = os.environ.get("FLET_APP_STORAGE_DATA")
+    if storage_dir:
+        os.makedirs(storage_dir, exist_ok=True)
+        return os.path.join(storage_dir, "calorias.db")
+    return "calorias.db"
+
+DB_PATH = _default_db_path()
 _day_presets_ready_paths = set()
+_settings_cache = {}
+_foods_cache = {}
+
+def _invalidate_settings_cache():
+    _settings_cache.pop(os.path.abspath(DB_PATH), None)
+
+def _invalidate_foods_cache():
+    _foods_cache.pop(os.path.abspath(DB_PATH), None)
 
 def get_db_connection():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -150,10 +165,20 @@ def init_db():
     except Exception:
         pass
         
+    try:
+        c.execute('PRAGMA journal_mode=WAL')
+        c.execute('PRAGMA synchronous=NORMAL')
+        c.execute('PRAGMA temp_store=MEMORY')
+        c.execute('PRAGMA cache_size=-4000')
+    except Exception:
+        pass
+
     conn.commit()
     conn.close()
     
     _day_presets_ready_paths.discard(os.path.abspath(DB_PATH))
+    _invalidate_settings_cache()
+    _invalidate_foods_cache()
     init_day_presets()
     seed_regional_foods()
 
@@ -227,6 +252,7 @@ def seed_regional_foods():
         ''', f)
     conn.commit()
     conn.close()
+    _invalidate_foods_cache()
 
 # --- PROFILE METHODS ---
 def get_profiles():
@@ -235,29 +261,38 @@ def get_profiles():
     conn.close()
     return [dict(p) for p in profiles]
 
-def get_active_profile_id():
+def _load_settings_map():
+    db_abs = os.path.abspath(DB_PATH)
+    cached = _settings_cache.get(db_abs)
+    if cached is not None:
+        return cached
     conn = get_db_connection()
-    res = conn.execute('SELECT value FROM app_settings WHERE key = "active_profile_id"').fetchone()
+    rows = conn.execute('SELECT key, value FROM app_settings').fetchall()
     conn.close()
-    return int(res['value']) if res else None
+    mapping = {r['key']: r['value'] for r in rows}
+    _settings_cache[db_abs] = mapping
+    return mapping
+
+def get_active_profile_id():
+    val = _load_settings_map().get("active_profile_id")
+    return int(val) if val else None
 
 def set_active_profile_id(profile_id):
     conn = get_db_connection()
     conn.execute('INSERT OR REPLACE INTO app_settings (key, value) VALUES ("active_profile_id", ?)', (str(profile_id),))
     conn.commit()
     conn.close()
+    _load_settings_map()["active_profile_id"] = str(profile_id)
 
 def get_setting(key, default=None):
-    conn = get_db_connection()
-    res = conn.execute('SELECT value FROM app_settings WHERE key = ?', (key,)).fetchone()
-    conn.close()
-    return res['value'] if res else default
+    return _load_settings_map().get(key, default)
 
 def set_setting(key, value):
     conn = get_db_connection()
     conn.execute('INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)', (key, str(value)))
     conn.commit()
     conn.close()
+    _load_settings_map()[key] = str(value)
 
 def get_profile(profile_id=None):
     if profile_id is not None:
@@ -304,6 +339,11 @@ def save_profile(name, gender, age, weight, height, goal, target_calories=2850, 
     set_setting(f"base_water_{pid}", str(int(round(water_goal))))
     set_setting(f"base_goal_{pid}", str(goal))
     set_setting(f"base_activity_{pid}", str(activity_level))
+    import analytics
+    bmr_base = analytics.calculate_bmr(gender, weight, height, age)
+    maint_base = int(round(bmr_base * analytics.ACTIVITY_FACTORS.get(activity_level, 2655.0 / 1906.25)))
+    cal_mod_val = abs(int(round(target_calories - maint_base)))
+    set_setting(f"base_cal_mod_{pid}", str(cal_mod_val))
     add_weight_log(pid, weight)
     return pid
 
@@ -341,6 +381,7 @@ def delete_profile(profile_id):
         f'base_water_{profile_id}',
         f'base_goal_{profile_id}',
         f'base_activity_{profile_id}',
+        f'base_cal_mod_{profile_id}',
     ]
     placeholders = ','.join('?' for _ in profile_keys)
     conn.execute(
@@ -349,6 +390,7 @@ def delete_profile(profile_id):
     )
     conn.commit()
     conn.close()
+    _invalidate_settings_cache()
     
     active_pid = get_active_profile_id()
     if active_pid == profile_id:
@@ -360,10 +402,161 @@ def delete_profile(profile_id):
             conn.execute('DELETE FROM app_settings WHERE key = "active_profile_id"')
             conn.commit()
             conn.close()
+            _invalidate_settings_cache()
+
+def recalculate_profile_water_goal(profile_id, weights_min=None, walk_min=None, bike_min=None):
+    """Recalcula y persiste la meta diaria de agua del perfil según su peso, datos, objetivo y minutos activos."""
+    if not profile_id:
+        return None
+    prof = get_profile(profile_id)
+    if not prof:
+        return None
+    import analytics
+    w = float(prof.get('weight') or 70.0)
+    g = prof.get('gender') or 'Hombre'
+    h = float(prof.get('height') or 170.0)
+    a = int(prof.get('age') or 25)
+    act_lvl = get_setting(f"base_activity_{profile_id}") or prof.get('activity_level') or analytics.DEFAULT_ACTIVITY_LEVEL
+    goal = get_setting(f"base_goal_{profile_id}") or prof.get('goal') or 'Mantener peso'
+
+    mod_raw = get_setting(f"base_cal_mod_{profile_id}")
+    if mod_raw is not None:
+        cal_mod = int(float(mod_raw))
+    else:
+        bmr_b = analytics.calculate_bmr(g, w, h, a)
+        maint_b = bmr_b * analytics.ACTIVITY_FACTORS.get(act_lvl, 2655.0 / 1906.25)
+        tgt_raw = get_setting(f"base_target_cal_{profile_id}")
+        tgt_b = float(tgt_raw) if tgt_raw is not None else float(prof.get('target_calories') or maint_b)
+        cal_mod = abs(int(round(tgt_b - maint_b)))
+
+    if weights_min is None or walk_min is None or bike_min is None:
+        dt = get_current_day_type(profile_id)
+        preset = get_day_preset(dt, fallback=False, profile_id=profile_id) if dt else None
+        w_m = int(preset.get('weights_min', 0) or 0) if preset else 0
+        wk_m = int(preset.get('walk_min', 0) or 0) if preset else 0
+        bk_m = int(preset.get('bike_min', 0) or 0) if preset else 0
+    else:
+        w_m = int(weights_min or 0)
+        wk_m = int(walk_min or 0)
+        bk_m = int(bike_min or 0)
+
+    new_water = analytics.calculate_water_goal(
+        weight_kg=w,
+        gender=g,
+        height_cm=h,
+        age_years=a,
+        activity_level=act_lvl,
+        goal=goal,
+        calorie_modifier=cal_mod,
+        weights_min=w_m,
+        walk_min=wk_m,
+        bike_min=bk_m,
+    )
+    conn = get_db_connection()
+    conn.execute('UPDATE profile SET water_goal = ? WHERE id = ?', (new_water, profile_id))
+    conn.commit()
+    conn.close()
+    if w_m == 0 and wk_m == 0 and bk_m == 0:
+        set_setting(f"base_water_{profile_id}", str(new_water))
+    return new_water
+
+def recalculate_profile_all_targets(profile_id):
+    """
+    Recalcula integralmente BMR/mantenimiento base, macronutrientes, todos los Tipos de Día
+    (conservando el déficit/superávit propio de cada uno), las metas activas del perfil,
+    la hidratación diaria y las actividades del preset de hoy según los datos actuales del perfil.
+    """
+    if not profile_id:
+        return None
+    prof = get_profile(profile_id)
+    if not prof:
+        return None
+    import analytics
+
+    w = float(prof.get('weight') or 70.0)
+    g = prof.get('gender') or 'Hombre'
+    h = float(prof.get('height') or 170.0)
+    a = int(prof.get('age') or 25)
+    act_lvl = get_setting(f"base_activity_{profile_id}") or prof.get('activity_level') or analytics.DEFAULT_ACTIVITY_LEVEL
+    goal = get_setting(f"base_goal_{profile_id}") or prof.get('goal') or 'Mantener peso'
+
+    bmr_b = analytics.calculate_bmr(g, w, h, a)
+    base_tdee = bmr_b * analytics.ACTIVITY_FACTORS.get(act_lvl, 2655.0 / 1906.25)
+
+    mod_raw = get_setting(f"base_cal_mod_{profile_id}")
+    if mod_raw is not None:
+        cal_mod = abs(int(float(mod_raw)))
+    else:
+        tgt_raw = get_setting(f"base_target_cal_{profile_id}")
+        tgt_b = float(tgt_raw) if tgt_raw is not None else float(prof.get('target_calories') or base_tdee)
+        cal_mod = abs(int(round(tgt_b - base_tdee)))
+
+    goal_low = str(goal or "").lower()
+    if "déficit" in goal_low or "deficit" in goal_low or "perder" in goal_low:
+        base_target_cal = max(1000, int(round(base_tdee - cal_mod)))
+    elif "superávit" in goal_low or "superavit" in goal_low or "ganar" in goal_low:
+        base_target_cal = int(round(base_tdee + cal_mod))
+    else:
+        base_target_cal = int(round(base_tdee))
+
+    base_macros = analytics.calculate_profile_macros(w, base_target_cal, g, act_lvl, goal)
+    set_setting(f"base_weight_{profile_id}", str(w))
+    set_setting(f"base_target_cal_{profile_id}", str(base_target_cal))
+    set_setting(f"base_prot_{profile_id}", str(base_macros['protein']))
+    set_setting(f"base_carbs_{profile_id}", str(base_macros['carbs']))
+    set_setting(f"base_fat_{profile_id}", str(base_macros['fat']))
+
+    presets = get_day_presets_list(profile_id)
+    if presets:
+        conn = get_db_connection()
+        for p in presets:
+            p_tgt = int(p.get('target_calories') or base_target_cal)
+            p_maint = int(p.get('maintenance_tdee') or int(round(base_tdee)))
+            preset_offset = p_tgt - p_maint
+
+            w_m = int(p.get('weights_min', 0) or 0)
+            wk_m = int(p.get('walk_min', 0) or 0)
+            bk_m = int(p.get('bike_min', 0) or 0)
+            burned = (
+                analytics.calculate_strength_calories(w, w_m)
+                + analytics.calculate_walking_calories(w, wk_m)
+                + analytics.calculate_bike_calories(w, bk_m)
+            )
+            new_maint = int(round(base_tdee + burned))
+            new_delta = int(round(burned))
+            new_tgt_cal = max(1000, new_maint + preset_offset)
+            new_macros = analytics.calculate_profile_macros(w, new_tgt_cal, g, act_lvl, goal)
+
+            conn.execute('''
+                UPDATE day_presets
+                SET target_calories = ?, maintenance_tdee = ?, delta_burned = ?,
+                    protein_g = ?, fat_g = ?, carbs_g = ?
+                WHERE day_key = ?
+            ''', (new_tgt_cal, new_maint, new_delta,
+                  new_macros['protein'], new_macros['fat'], new_macros['carbs'],
+                  p['day_key']))
+        conn.commit()
+        conn.close()
+
+        active_dt = get_current_day_type(profile_id)
+        if active_dt:
+            set_day_type_preset(profile_id, active_dt)
+    else:
+        conn = get_db_connection()
+        conn.execute('''
+            UPDATE profile
+            SET target_calories=?, target_protein=?, target_carbs=?, target_fat=?
+            WHERE id=?
+        ''', (base_target_cal, base_macros['protein'], base_macros['carbs'], base_macros['fat'], profile_id))
+        conn.commit()
+        conn.close()
+        recalculate_profile_water_goal(profile_id, weights_min=0, walk_min=0, bike_min=0)
+
+    return get_profile(profile_id)
 
 # --- WEIGHT LOG METHODS ---
 def sync_profile_latest_weight(profile_id):
-    """Sincroniza el peso actual del perfil con el pesaje más reciente registrado."""
+    """Sincroniza el peso actual del perfil con el pesaje más reciente registrado y recalcula todas sus metas."""
     if not profile_id:
         return None
     conn = get_db_connection()
@@ -376,6 +569,8 @@ def sync_profile_latest_weight(profile_id):
         conn.execute('UPDATE profile SET weight = ? WHERE id = ?', (latest_w, profile_id))
         conn.commit()
     conn.close()
+    if latest_w is not None:
+        recalculate_profile_all_targets(profile_id)
     return latest_w
 
 def add_weight_log(profile_id, weight, date=None):
@@ -430,51 +625,57 @@ def get_weight_logs():
     conn.close()
     return [dict(l) for l in logs]
 
-# --- FOOD METHODS ---
-def search_foods(query="", limit=100, offset=0, filter_type="ALL"):
+# --- FOOD METHODS (CON CACHÉ EN MEMORIA PARA BÚSQUEDA <1ms) ---
+def _load_all_foods():
+    db_abs = os.path.abspath(DB_PATH)
+    cached = _foods_cache.get(db_abs)
+    if cached is not None:
+        return cached
     conn = get_db_connection()
-    conditions = []
-    params = []
-    
-    clean_query = query.strip() if query else ""
-    if clean_query:
-        conditions.append("name LIKE ?")
-        params.append(f"%{clean_query}%")
-        
-    if filter_type == "REGIONAL":
-        conditions.append("is_regional = 1")
-    elif filter_type == "BASIC":
-        conditions.append("is_regional = 0 AND is_recipe = 0")
-    elif filter_type == "FAVORITES":
-        conditions.append("is_favorite = 1")
-    elif filter_type == "RECIPES":
-        conditions.append("is_recipe = 1")
-    elif filter_type == "INGREDIENTS":
-        conditions.append("is_recipe = 0")
-        
-    where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
-    if filter_type == "ALL":
-        order_clause = "ORDER BY is_favorite DESC, name ASC"
-    else:
-        order_clause = "ORDER BY is_favorite DESC, is_regional DESC, name ASC"
-    
-    if limit is not None:
-        sql = f"SELECT * FROM foods {where_clause} {order_clause} LIMIT ? OFFSET ?"
-        params.extend([limit, offset])
-    else:
-        sql = f"SELECT * FROM foods {where_clause} {order_clause}"
-        
-    foods = conn.execute(sql, params).fetchall()
+    rows = conn.execute('SELECT * FROM foods').fetchall()
     conn.close()
-    return [dict(f) for f in foods]
+    items = [dict(r) for r in rows]
+    _foods_cache[db_abs] = items
+    return items
+
+def search_foods(query="", limit=100, offset=0, filter_type="ALL"):
+    items = _load_all_foods()
+    clean_query = query.strip().lower() if query else ""
+
+    filtered = []
+    for f in items:
+        if clean_query and clean_query not in (f.get('name') or '').lower():
+            continue
+        if filter_type == "REGIONAL" and f.get('is_regional', 0) != 1:
+            continue
+        elif filter_type == "BASIC" and not (f.get('is_regional', 0) == 0 and f.get('is_recipe', 0) == 0):
+            continue
+        elif filter_type == "FAVORITES" and f.get('is_favorite', 0) != 1:
+            continue
+        elif filter_type == "RECIPES" and f.get('is_recipe', 0) != 1:
+            continue
+        elif filter_type == "INGREDIENTS" and f.get('is_recipe', 0) != 0:
+            continue
+        filtered.append(f)
+
+    if filter_type == "ALL":
+        filtered.sort(key=lambda f: (-(f.get('is_favorite', 0) or 0), (f.get('name') or '').lower()))
+    else:
+        filtered.sort(key=lambda f: (-(f.get('is_favorite', 0) or 0), -(f.get('is_regional', 0) or 0), (f.get('name') or '').lower()))
+
+    if limit is not None:
+        sliced = filtered[offset:offset + limit]
+    else:
+        sliced = filtered[offset:] if offset else filtered
+    return [dict(f) for f in sliced]
 
 def get_food_by_id(food_id):
     if food_id is None:
         return None
-    conn = get_db_connection()
-    row = conn.execute('SELECT * FROM foods WHERE id = ?', (food_id,)).fetchone()
-    conn.close()
-    return dict(row) if row else None
+    for f in _load_all_foods():
+        if f['id'] == food_id:
+            return dict(f)
+    return None
 
 def add_custom_food(name, cal, prot, carb, fat):
     conn = get_db_connection()
@@ -486,13 +687,14 @@ def add_custom_food(name, cal, prot, carb, fat):
     conn.commit()
     food_id = cursor.lastrowid
     conn.close()
+    _invalidate_foods_cache()
     return food_id
 
 def get_custom_foods():
-    conn = get_db_connection()
-    foods = conn.execute('SELECT * FROM foods WHERE is_regional = 0 AND is_recipe = 0 ORDER BY name').fetchall()
-    conn.close()
-    return [dict(f) for f in foods]
+    return [dict(f) for f in sorted(
+        (x for x in _load_all_foods() if x.get('is_regional', 0) == 0 and x.get('is_recipe', 0) == 0),
+        key=lambda x: (x.get('name') or '').lower()
+    )]
 
 def update_custom_food(food_id, name, cal, prot, carb, fat):
     conn = get_db_connection()
@@ -503,18 +705,21 @@ def update_custom_food(food_id, name, cal, prot, carb, fat):
     ''', (name, cal, prot, carb, fat, food_id))
     conn.commit()
     conn.close()
+    _invalidate_foods_cache()
 
 def delete_custom_food(food_id):
     conn = get_db_connection()
     conn.execute('DELETE FROM foods WHERE id = ? AND is_regional = 0 AND is_recipe = 0', (food_id,))
     conn.commit()
     conn.close()
+    _invalidate_foods_cache()
 
 def toggle_favorite(food_id, is_favorite):
     conn = get_db_connection()
     conn.execute('UPDATE foods SET is_favorite = ? WHERE id = ?', (is_favorite, food_id))
     conn.commit()
     conn.close()
+    _invalidate_foods_cache()
 
 # --- RECIPE METHODS ---
 def save_recipe(name, total_cal, total_prot, total_carb, total_fat):
@@ -527,19 +732,21 @@ def save_recipe(name, total_cal, total_prot, total_carb, total_fat):
     conn.commit()
     recipe_id = cursor.lastrowid
     conn.close()
+    _invalidate_foods_cache()
     return recipe_id
 
 def get_recipes():
-    conn = get_db_connection()
-    recipes = conn.execute('SELECT * FROM foods WHERE is_recipe = 1 ORDER BY name').fetchall()
-    conn.close()
-    return [dict(r) for r in recipes]
+    return [dict(r) for r in sorted(
+        (x for x in _load_all_foods() if x.get('is_recipe', 0) == 1),
+        key=lambda x: (x.get('name') or '').lower()
+    )]
 
 def delete_recipe(recipe_id):
     conn = get_db_connection()
     conn.execute('DELETE FROM foods WHERE id = ? AND is_recipe = 1', (recipe_id,))
     conn.commit()
     conn.close()
+    _invalidate_foods_cache()
 
 # --- DIARY METHODS ---
 def get_today_date():
@@ -685,9 +892,9 @@ def delete_activity(activity_id):
     conn.commit()
     conn.close()
 
-def clear_activities_for_date(profile_id, date_str):
+def clear_preset_activities_for_date(profile_id, date_str):
     conn = get_db_connection()
-    conn.execute('DELETE FROM activity_log WHERE profile_id = ? AND date = ?', (profile_id, date_str))
+    conn.execute("DELETE FROM activity_log WHERE profile_id = ? AND date = ? AND category = 'preset'", (profile_id, date_str))
     conn.commit()
     conn.close()
 
@@ -855,18 +1062,19 @@ def delete_day_preset(day_key):
 def set_day_type_preset(profile_id, day_type, date_str=None):
     """
     Fuente única de verdad:
-    Limpia las actividades de la jornada y genera los registros estandarizados
-    en activity_log con los minutos y deltas calóricos configurados en day_presets.
-    También sincroniza las metas calóricas y de macronutrientes en el perfil del usuario.
+    Limpia las actividades generadas por preset de la jornada (preservando las manuales)
+    y genera los registros estandarizados en activity_log para el tipo de día elegido.
+    Sincroniza calorías, macronutrientes y meta de hidratación en el perfil.
     """
     import analytics
     if not date_str:
         date_str = get_today_date()
         
-    weight_kg = float(get_setting(f"base_weight_{profile_id}", "87.5"))
+    prof = get_profile(profile_id)
+    weight_kg = float(prof.get('weight') or get_setting(f"base_weight_{profile_id}", "87.5")) if prof else float(get_setting(f"base_weight_{profile_id}", "87.5"))
     
-    # Limpiar actividades previas del día
-    clear_activities_for_date(profile_id, date_str)
+    # Limpiar solo actividades del preset previo del día (preservar registros manuales)
+    clear_preset_activities_for_date(profile_id, date_str)
     
     if not day_type or day_type == "NONE":
         set_setting(f"day_type_{profile_id}_{date_str}", "")
@@ -883,6 +1091,7 @@ def set_day_type_preset(profile_id, day_type, date_str=None):
             ''', (int(float(base_cal)), float(base_prot), float(base_carbs), float(base_fat), profile_id))
             conn.commit()
             conn.close()
+        recalculate_profile_water_goal(profile_id, weights_min=0, walk_min=0, bike_min=0)
         return
         
     set_setting(f"day_type_{profile_id}_{date_str}", str(day_type))
@@ -912,6 +1121,83 @@ def set_day_type_preset(profile_id, day_type, date_str=None):
     
     conn.commit()
     conn.close()
+
+    recalculate_profile_water_goal(
+        profile_id,
+        weights_min=int(preset_data.get('weights_min', 0) or 0),
+        walk_min=int(preset_data.get('walk_min', 0) or 0),
+        bike_min=int(preset_data.get('bike_min', 0) or 0),
+    )
+
+def get_dashboard_bundle(profile_id=None, date_str=None):
+    """Carga en una única conexión los datos necesarios para renderizar Inicio."""
+    init_day_presets()
+    date_val = date_str or get_today_date()
+    conn = get_db_connection()
+
+    if profile_id is None:
+        settings_map = _load_settings_map()
+        pid_raw = settings_map.get("active_profile_id")
+        pid = int(pid_raw) if pid_raw else None
+    else:
+        pid = profile_id
+        settings_map = _load_settings_map()
+
+    profile_row = conn.execute('SELECT * FROM profile WHERE id = ?', (pid,)).fetchone() if pid is not None else None
+    if not profile_row:
+        fallback_row = conn.execute('SELECT * FROM profile ORDER BY id DESC LIMIT 1').fetchone()
+        if not fallback_row:
+            conn.close()
+            return None
+        profile = dict(fallback_row)
+        pid = profile['id']
+        conn.close()
+        set_active_profile_id(pid)
+        conn = get_db_connection()
+    else:
+        profile = dict(profile_row)
+
+    presets_rows = conn.execute('SELECT * FROM day_presets WHERE profile_id = ? ORDER BY target_calories DESC', (pid,)).fetchall()
+    diary_rows = conn.execute('SELECT calories, protein, carbs, fat FROM diary WHERE date = ? AND profile_id = ?', (date_val, pid)).fetchall()
+    water_row = conn.execute('SELECT SUM(amount_ml) as total FROM water_log WHERE date = ? AND profile_id = ?', (date_val, pid)).fetchone()
+    act_rows = conn.execute("SELECT calories_burned, category FROM activity_log WHERE profile_id = ? AND date = ?", (pid, date_val)).fetchall()
+    conn.close()
+
+    presets_list = [dict(r) for r in presets_rows]
+    water_ml = max(0, int(water_row['total'])) if water_row and water_row['total'] else 0
+    manual_extra_kcal = sum(float(a['calories_burned'] or 0) for a in act_rows if a['category'] != 'preset')
+
+    try:
+        plateau_cut = int(settings_map.get(f"plateau_cut_{pid}", "0"))
+    except Exception:
+        plateau_cut = 0
+
+    raw_dt = settings_map.get(f"day_type_{pid}_{date_val}")
+    current_day_type = None
+    if presets_list:
+        preset_keys = {p['day_key'] for p in presets_list}
+        if raw_dt and raw_dt in preset_keys:
+            current_day_type = raw_dt
+        elif raw_dt:
+            for p in presets_list:
+                if p.get('short_name') == raw_dt or p.get('name') == raw_dt:
+                    current_day_type = p['day_key']
+                    break
+        if current_day_type is None:
+            current_day_type = presets_list[0]['day_key']
+
+    return {
+        'profile': profile,
+        'presets_list': presets_list,
+        'current_day_type': current_day_type,
+        'plateau_cut': plateau_cut,
+        'total_cal': sum(float(e['calories'] or 0) for e in diary_rows),
+        'total_prot': sum(float(e['protein'] or 0) for e in diary_rows),
+        'total_carb': sum(float(e['carbs'] or 0) for e in diary_rows),
+        'total_fat': sum(float(e['fat'] or 0) for e in diary_rows),
+        'water_ml': water_ml,
+        'manual_extra_kcal': manual_extra_kcal,
+    }
 
 def get_current_day_type(profile_id=None, date_str=None):
     if profile_id is None:

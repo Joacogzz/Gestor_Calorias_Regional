@@ -88,10 +88,13 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
         elif "superávit" in g_low or "superavit" in g_low or "ganar" in g_low:
             saved_cal_mod = max(0, int(round(init_tgt - init_tdee)))
 
-    base_target = int(active_matrix.get('target_calories', 2000) - plateau_cut)
+    base_target = max(1000, int(active_matrix.get('target_calories', 2000) - plateau_cut)) if plateau_cut > 0 else int(active_matrix.get('target_calories', 2000))
     p_prot = active_matrix.get('protein_g', 150)
     p_fat = active_matrix.get('fat_g', 60)
-    p_carbs = active_matrix.get('carbs_g', max(0, int((base_target - (p_prot * 4 + p_fat * 9)) / 4.0)))
+    if plateau_cut > 0:
+        p_carbs = max(0, int(round((base_target - (p_prot * 4 + p_fat * 9)) / 4.0)))
+    else:
+        p_carbs = active_matrix.get('carbs_g', max(0, int(round((base_target - (p_prot * 4 + p_fat * 9)) / 4.0))))
 
     # Referencias de Macros de la meta activa hoy
     macro_cal = ft.Text(f"{theme.fmt_int(base_target)} kcal", size=15, weight=ft.FontWeight.W_800, color=theme.PRIMARY_LIGHT)
@@ -117,6 +120,11 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
                 if not (10 <= a <= 120 and 25 <= w <= 300 and 100 <= h <= 250 and water_g >= 500):
                     page.update()
                     return
+
+                ctrl = getattr(e, "control", None) if e is not None else None
+                is_manual_water = (ctrl == water_input)
+                is_name_only = (ctrl == name_input)
+
                 db.update_profile_basic(
                     pid,
                     name_input.value,
@@ -133,6 +141,16 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
                     active_profile['weight'] = w
                     active_profile['height'] = h
                     active_profile['water_goal'] = water_g
+
+                if not is_manual_water and not is_name_only:
+                    synced_p = db.recalculate_profile_all_targets(pid)
+                    if synced_p:
+                        water_g = int(synced_p.get('water_goal') or water_g)
+                        water_input.value = theme.fmt_int(water_g)
+                        if active_profile is not None:
+                            active_profile.update(synced_p)
+                    render_matrix_cards()
+                    refresh_active_macro_display()
 
             page.update()
         except ValueError:
@@ -325,10 +343,13 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
 
         if info is not None:
             cut = int(db.get_setting(f"plateau_cut_{pid}", "0")) if pid else 0
-            target_cal = int(info.get('target_calories', 2000) - cut)
+            target_cal = max(1000, int(info.get('target_calories', 2000) - cut)) if cut > 0 else int(info.get('target_calories', 2000))
             t_p = info.get('protein_g', 150)
             t_f = info.get('fat_g', 60)
-            t_c = info.get('carbs_g', max(0, int((target_cal - (t_p * 4 + t_f * 9)) / 4.0)))
+            if cut > 0:
+                t_c = max(0, int(round((target_cal - (t_p * 4 + t_f * 9)) / 4.0)))
+            else:
+                t_c = info.get('carbs_g', max(0, int(round((target_cal - (t_p * 4 + t_f * 9)) / 4.0))))
             macro_cal.value = f"{theme.fmt_int(target_cal)} kcal"
             macro_prot.value = f"{theme.fmt_int(t_p)}g"
             macro_carbs.value = f"{theme.fmt_int(t_c)}g"
@@ -339,14 +360,22 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
             updated_prof = db.get_profile(pid) if pid else active_profile
             if updated_prof:
                 cut = int(db.get_setting(f"plateau_cut_{pid}", "0")) if pid else 0
-                target_cal = int(updated_prof.get('target_calories', 2000) - cut)
+                target_cal = max(1000, int(updated_prof.get('target_calories', 2000) - cut)) if cut > 0 else int(updated_prof.get('target_calories', 2000))
                 t_p = updated_prof.get('target_protein', 150)
                 t_f = updated_prof.get('target_fat', 60)
-                t_c = updated_prof.get('target_carbs', max(0, int((target_cal - (t_p * 4 + t_f * 9)) / 4.0)))
+                if cut > 0:
+                    t_c = max(0, int(round((target_cal - (t_p * 4 + t_f * 9)) / 4.0)))
+                else:
+                    t_c = updated_prof.get('target_carbs', max(0, int(round((target_cal - (t_p * 4 + t_f * 9)) / 4.0))))
                 macro_cal.value = f"{theme.fmt_int(target_cal)} kcal"
                 macro_prot.value = f"{theme.fmt_int(t_p)}g"
                 macro_carbs.value = f"{theme.fmt_int(t_c)}g"
                 macro_fat.value = f"{theme.fmt_int(t_f)}g"
+        prof_w_sync = db.get_profile(pid) if pid else None
+        if prof_w_sync and prof_w_sync.get('water_goal'):
+            water_input.value = theme.fmt_int(prof_w_sync['water_goal'])
+            if active_profile is not None:
+                active_profile['water_goal'] = prof_w_sync['water_goal']
 
     # Diálogo de confirmación para eliminar un tipo de día
     def confirm_delete_dialog(preset):
@@ -456,8 +485,7 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
             ], spacing=8)
 
         try:
-            base_w_setting = db.get_setting(f"base_weight_{pid}") if pid else None
-            w_cur = float(base_w_setting) if base_w_setting is not None else 87.5
+            w_cur = theme.parse_float(weight_input.value) if weight_input.value and weight_input.value.strip() else float(active_profile.get('weight', 87.5) if active_profile else 87.5)
         except Exception:
             w_cur = 87.5
         try:
@@ -777,8 +805,8 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
             f_val = info.get('fat_g', 70)
             carbs_disp = info.get('carbs_g', max(0, int((target_cal_disp - (p_val * 4 + f_val * 9)) / 4.0)))
             if cur_plateau_cut > 0:
-                target_cal_disp -= cur_plateau_cut
-                carbs_disp = max(0, int((target_cal_disp - (p_val * 4 + f_val * 9)) / 4.0))
+                target_cal_disp = max(1000, int(target_cal_disp - cur_plateau_cut))
+                carbs_disp = max(0, int(round((target_cal_disp - (p_val * 4 + f_val * 9)) / 4.0)))
                 
             badge_indicator = ft.Container(
                 content=ft.Row([
@@ -958,7 +986,7 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
 
     analytics_container = ft.Column(spacing=10)
 
-    def render_analytics_and_plateau():
+    def render_analytics_and_plateau(do_update=True):
         analytics_container.controls.clear()
         if not active_profile or not pid:
             return
@@ -985,8 +1013,8 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
         def submit_fasting_weight(e=None):
             try:
                 val = theme.parse_float(fasting_weight_input.value)
-                if val <= 30 or val >= 300:
-                    fasting_weight_input.error_text = "Ingresa un peso válido"
+                if val < 25 or val > 300:
+                    fasting_weight_input.error_text = "Ingresa un peso válido (25-300 kg)"
                     page.update()
                     return
                 fasting_weight_input.error_text = None
@@ -1003,7 +1031,14 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
                     weight_input.value = theme.fmt_dec(latest_w, 1, strip_zeros=True)
                     if active_profile is not None:
                         active_profile['weight'] = latest_w
-                render_analytics_and_plateau()
+                refreshed_p = db.get_profile(pid)
+                if refreshed_p and refreshed_p.get('water_goal'):
+                    water_input.value = theme.fmt_int(refreshed_p['water_goal'])
+                    if active_profile is not None:
+                        active_profile.update(refreshed_p)
+                render_matrix_cards()
+                refresh_active_macro_display()
+                render_analytics_and_plateau(do_update=False)
                 fasting_weight_input.value = ""
                 fasting_date_input.value = datetime.date.today().strftime('%d/%m/%Y')
                 page.snack_bar = theme.create_snackbar(
@@ -1052,8 +1087,8 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
             def save_edited_weight(ev=None):
                 try:
                     new_w = theme.parse_float(edit_w_tf.value)
-                    if new_w <= 30 or new_w >= 300:
-                        edit_w_tf.error_text = "Ingresa un peso válido"
+                    if new_w < 25 or new_w > 300:
+                        edit_w_tf.error_text = "Ingresa un peso válido (25-300 kg)"
                         page.update()
                         return
                     edit_w_tf.error_text = None
@@ -1075,8 +1110,15 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
                     weight_input.value = theme.fmt_dec(latest_w, 1, strip_zeros=True)
                     if active_profile is not None:
                         active_profile['weight'] = latest_w
+                refreshed_p = db.get_profile(pid)
+                if refreshed_p and refreshed_p.get('water_goal'):
+                    water_input.value = theme.fmt_int(refreshed_p['water_goal'])
+                    if active_profile is not None:
+                        active_profile.update(refreshed_p)
                 close_dialog(dlg_edit_w)
-                render_analytics_and_plateau()
+                render_matrix_cards()
+                refresh_active_macro_display()
+                render_analytics_and_plateau(do_update=False)
                 page.snack_bar = theme.create_snackbar(
                     content=ft.Row([
                         ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED, color=theme.PRIMARY_LIGHT, size=18),
@@ -1127,7 +1169,14 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
                 weight_input.value = theme.fmt_dec(latest_w, 1, strip_zeros=True)
                 if active_profile is not None:
                     active_profile['weight'] = latest_w
-            render_analytics_and_plateau()
+            refreshed_p = db.get_profile(pid)
+            if refreshed_p and refreshed_p.get('water_goal'):
+                water_input.value = theme.fmt_int(refreshed_p['water_goal'])
+                if active_profile is not None:
+                    active_profile.update(refreshed_p)
+            render_matrix_cards()
+            refresh_active_macro_display()
+            render_analytics_and_plateau(do_update=False)
             page.snack_bar = theme.create_snackbar(
                 content=ft.Row([
                     ft.Icon(ft.Icons.DELETE_SWEEP_ROUNDED, color=theme.DANGER_LIGHT, size=16),
@@ -1303,8 +1352,10 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
                 curr_dt_key = db.get_current_day_type(pid) if pid else None
                 if curr_dt_key and curr_dt_key in curr_presets:
                     curr_target = int(curr_presets[curr_dt_key].get('target_calories', active_profile.get('target_calories', 2850)))
+                    curr_prot = int(curr_presets[curr_dt_key].get('protein_g', active_profile.get('target_protein', 155)))
                 else:
                     curr_target = int(active_profile.get('target_calories', 2850))
+                    curr_prot = int(active_profile.get('target_protein', 155))
                 new_target = max(1000, curr_target - 150)
                 
                 def confirm_a(ev):
@@ -1312,7 +1363,7 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
                     db.set_setting(f"plateau_cut_{pid}", "150")
                     render_matrix_cards()
                     refresh_active_macro_display()
-                    render_analytics_and_plateau()
+                    render_analytics_and_plateau(do_update=False)
                     page.snack_bar = theme.create_snackbar(
                         content=ft.Row([
                             ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED, color=theme.PRIMARY_LIGHT, size=18),
@@ -1335,7 +1386,7 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
                             f"¿Deseas aplicar un recorte calórico de 150 kcal a tu perfil?\n\n"
                             f"• Meta actual: {theme.fmt_int(curr_target)} kcal\n"
                             f"• Nueva meta ajustada: {theme.fmt_int(new_target)} kcal\n\n"
-                            f"El ajuste bajará 150 kcal en carbohidratos (-38g), manteniendo tus proteínas en 155 g para cuidar tu masa muscular.",
+                            f"El ajuste bajará 150 kcal en carbohidratos (-38g), manteniendo tus proteínas en {theme.fmt_int(curr_prot)} g para cuidar tu masa muscular.",
                             size=12.5,
                             color=theme.TEXT_SECONDARY
                         ),
@@ -1359,13 +1410,52 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
                 open_dialog(dlg_a)
 
             def show_option_b_dialog(e):
+                curr_presets = db.get_day_presets(pid) if pid else {}
+                curr_dt_key = db.get_current_day_type(pid) if pid else None
+                curr_preset = curr_presets.get(curr_dt_key) if (curr_dt_key and curr_dt_key in curr_presets) else None
+                w_prof = float(active_profile.get('weight', 87.5) if active_profile else 87.5)
+                extra_kcal = int(round(analytics.calculate_bike_calories(w_prof, 15)))
+                cur_bike = int(curr_preset.get('bike_min', 0) or 0) if curr_preset else 0
+                new_bike = cur_bike + 15
+
                 def confirm_b(ev):
                     close_dialog(dlg_b)
-                    db.set_setting(f"preferred_cardio_{pid}", "35")
+                    if pid and curr_preset:
+                        new_maint = int(curr_preset.get('maintenance_tdee', 2500)) + extra_kcal
+                        new_delta = int(curr_preset.get('delta_burned', 0)) + extra_kcal
+                        db.update_day_preset_full(
+                            day_key=curr_dt_key,
+                            name=curr_preset.get('name', ''),
+                            short_name=curr_preset.get('short_name', ''),
+                            activities_desc=curr_preset.get('activities_desc', ''),
+                            target_calories=int(curr_preset.get('target_calories', 2500)),
+                            protein_g=int(curr_preset.get('protein_g', 155)),
+                            fat_g=int(curr_preset.get('fat_g', 70)),
+                            carbs_g=int(curr_preset.get('carbs_g', 0)),
+                            weights_min=int(curr_preset.get('weights_min', 0) or 0),
+                            walk_min=int(curr_preset.get('walk_min', 0) or 0),
+                            bike_min=new_bike,
+                            maintenance_tdee=new_maint,
+                            delta_burned=new_delta,
+                        )
+                        db.set_day_type_preset(pid, curr_dt_key)
+                        db.set_setting(f"preferred_cardio_{pid}", str(new_bike))
+                        render_matrix_cards()
+                        refresh_active_macro_display()
+                        render_analytics_and_plateau(do_update=False)
+                    elif pid:
+                        db.add_activity(pid, "bike_extra_15", "Bicicleta Fija (+15 min)", 15, float(extra_kcal), category="cardio")
+                        db.set_setting(f"preferred_cardio_{pid}", "15")
+
                     page.snack_bar = theme.create_snackbar(
                         content=ft.Row([
                             ft.Icon(ft.Icons.DIRECTIONS_BIKE_ROUNDED, color=theme.PRIMARY_LIGHT, size=18),
-                            ft.Text("Ajuste aplicado: Sesión de cardio extendida a 35 min recomendada.", size=12, color=theme.TEXT_PRIMARY)
+                            ft.Text(
+                                f"Ajuste aplicado: Bicicleta extendida a {new_bike} min (+{theme.fmt_int(extra_kcal)} kcal)."
+                                if curr_preset else f"Cardio registrado: +15 min (+{theme.fmt_int(extra_kcal)} kcal).",
+                                size=12,
+                                color=theme.TEXT_PRIMARY
+                            )
                         ], spacing=6),
                         bgcolor=theme.SURFACE_CARD,
                         duration=2500
@@ -1381,10 +1471,17 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
                     ], spacing=8),
                     content=ft.Container(
                         content=ft.Text(
-                            "¿Deseas activar la recomendación de cardio extendido?\n\n"
-                            "• Sesión habitual: 20 min de bicicleta fija\n"
-                            "• Sesión recomendada: 35 min (+15 min de cardio)\n\n"
-                            "Esto incrementará tu gasto calórico en aprox. 125-130 kcal adicionales por sesión sin necesidad de reducir tu ingesta de alimentos.",
+                            (
+                                "¿Deseas aumentar tu sesión de cardio en el día activo?\n\n"
+                                f"• Bicicleta actual: {cur_bike} min\n"
+                                f"• Nueva sesión: {new_bike} min (+15 min de cardio)\n\n"
+                                f"Esto incrementará tu gasto calórico en ~{theme.fmt_int(extra_kcal)} kcal adicionales "
+                                "y ajustará tu hidratación sin necesidad de recortar comida."
+                            ) if curr_preset else (
+                                "¿Deseas sumar una sesión extra de 15 min de bicicleta fija hoy?\n\n"
+                                f"Esto incrementará tu gasto calórico en ~{theme.fmt_int(extra_kcal)} kcal adicionales "
+                                "y ajustará tu hidratación sin necesidad de recortar comida."
+                            ),
                             size=12.5,
                             color=theme.TEXT_SECONDARY
                         ),
@@ -1508,9 +1605,10 @@ def get_profile_view(page: ft.Page, on_save_callback, on_create_profile=None):
                 **theme.get_card_style(padding=16)
             )
             analytics_container.controls.append(chart_card)
-        page.update()
+        if do_update:
+            page.update()
 
-    render_analytics_and_plateau()
+    render_analytics_and_plateau(do_update=False)
 
     return ft.Column([
         theme.header_text("Configuración de Perfil"),
